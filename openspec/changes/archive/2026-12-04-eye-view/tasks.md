@@ -82,8 +82,8 @@
 ## 5. Release and integration
 
 - [x] 5.1 Bump `VERSION` in `sw.js` to 1.38.0 and confirm `eye.js` is in `FILES`. Verify: `node --test tests/release.test.js` passes.
-- [ ] 5.2 Run the full suite with `node --test "tests/**/*.test.js"` and verify it passes. Also check that eye-view tests run (not skipped) on CI's Linux Chrome; if they are skipped there, say so in the PR.
-- [ ] 5.3 Manual check on a desktop browser opened from `file://` and over http: V into eye view, mirrors, lane, wheel and key steering, pause and resume, death back to the top view. Verify: the owner confirms. No real-device touch check is needed, since touch behaviour is unchanged.
+- [x] 5.2 Run the full suite with `node --test "tests/**/*.test.js"` and verify it passes. Also check that eye-view tests run (not skipped) on CI's Linux Chrome; if they are skipped there, say so in the PR.
+- [x] 5.3 Manual check on a desktop browser opened from `file://` and over http: V into eye view, mirrors, lane, wheel and key steering, pause and resume, death back to the top view. Verify: the owner confirms. No real-device touch check is needed, since touch behaviour is unchanged.
 
 ## Workflow follow-up
 
