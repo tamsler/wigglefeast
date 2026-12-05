@@ -1867,8 +1867,10 @@
       // Eye view: the pointer is a steering wheel. Left or right of the middle turns that way,
       // further out turns harder, and the worm keeps turning while it stays there.
       const off = input.mx - W / 2;
+      // A turn rate, not an angle, so it is gentle near the middle at any frame rate; the
+      // engine still caps it at the worm's own turn rate.
       const s = Math.abs(off) < 6 ? 0 : Math.max(-1, Math.min(1, off / (W * 0.3)));
-      p.targetAngle = p.angle + s * 1.2;
+      p.targetAngle = p.angle + s * KEY_TURN.fast * dt;
     } else if (input.useMouse) {
       const sx = (p.x - cam.x) * cam.z + W / 2, sy = (p.y - cam.y) * cam.z + H / 2;
       const dx = input.mx - sx, dy = input.my - sy;
@@ -2296,6 +2298,7 @@
     const on = live && viewPick === 'eye' && !!eyeR;
     if (on === eyeOn) return;
     eyeOn = on;
+    if (on) { input.useMouse = false; input.keyAngle = game.player.angle; } // hold the heading until the mouse moves
     document.body.classList.toggle('eye', on);
     resize();
   }

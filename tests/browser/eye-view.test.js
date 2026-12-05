@@ -163,6 +163,37 @@ test('eye view: what it shows, mirrors and lane (#225)', async (t) => {
     assert.ok(c[0] < 150, `floor, not the orange head, low on the left: ${c}`);
   });
 
+  await t.test('a sphere near the side of the screen keeps its round outline', async () => {
+    // In a wide window, a white orb 45° to the left and about 10 orb radii away: a point 90% of
+    // the way out to its outline, on the side away from the middle, is still white. A quad lying
+    // flat in the view plane instead of facing the camera cuts that part off with a straight edge.
+    // The left mirror would cover that spot, so the side mirrors are hidden meanwhile.
+    const sideMirrors = (shown) => page.eval(`for (const id of ['mirrorLeft', 'mirrorRight']) document.getElementById(id).style.display = ${shown ? "''" : "'none'"}`);
+    await sideMirrors(false);
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 2400, height: 1000, deviceScaleFactor: 1, mobile: false });
+    try {
+      await page.waitFor(`document.getElementById('eye').width === 2400 && document.getElementById('eye').height === 1000`, 'wide eye view');
+      const pts = await page.eval(`(() => {
+        const g = window.__game, p = window.__player, rad = 1.5 + 20 * 0.55, h = rad * 1.3; // orb size and height (eye.js)
+        const e = window.__at(0.3 * p.r, 0), d = 10 * rad, a = p.angle - Math.PI / 4; // the eye; 45° left of ahead
+        const x = e[0] + Math.cos(a) * d, y = e[1] + Math.sin(a) * d;
+        g.food.push({ x, y, v: 400, r: 20, c: '#ffffff', life: Infinity, ph: 0, dead: false, natural: false });
+        const out = [Math.sin(a), -Math.cos(a)]; // square to the line of sight, away from the middle
+        return [[x + out[0] * rad * 0.9, y + out[1] * rad * 0.9, h], [x, y, h]];
+      })()`);
+      await page.frames(2);
+      const at = await page.eval(`${JSON.stringify(pts)}.map(([x, y, h]) => window.wigglefeastDebug.eyeProject(x, y, h))`);
+      assert.ok(at[0][0] > 0 && at[0][0] < at[1][0], `the rim point is on screen, left of the orb's centre: ${JSON.stringify(at)}`);
+      const [c, mid] = await page.eval(`window.wigglefeastDebug.eyeSample(${JSON.stringify(at.map((q) => q.slice(0, 2)))})`);
+      assert.ok(bright(c) > 450, `the orb's outer edge is drawn: ${c} (its centre: ${mid}; at ${JSON.stringify(at)}; ${JSON.stringify((await view(page)).stats)})`);
+    } finally {
+      await sideMirrors(true);
+      await page.eval('window.__clear()');
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+      await page.waitFor(`document.getElementById('eye').width === 1280 && document.getElementById('eye').height === 800`, 'eye view back to 1280');
+    }
+  });
+
   await t.test('a bot ahead and to the right shows on the right; ahead-left on the left', async () => {
     await page.eval('window.__b = window.__bot(400, 160, 0)');
     await page.frames(2);
@@ -242,6 +273,14 @@ test('eye view: what it shows, mirrors and lane (#225)', async (t) => {
     assert.deepEqual((await layout()).mirrors, ['none', 'none', 'none']);
     await pressV(page);
     await page.waitFor('window.wigglefeastDebug.view().eye', 'eye view again');
+  });
+
+  await t.test('on a short laptop window the side mirrors stay clear of the leaderboard', async () => {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 657, deviceScaleFactor: 1, mobile: false });
+    await page.frames(5);
+    const [lb, mirror] = await page.eval(`['leaderboard', 'mirrorRight'].map((id) => { const b = document.getElementById(id).getBoundingClientRect(); return [b.top, b.bottom, b.left, b.right]; })`);
+    assert.ok(mirror[0] >= lb[1], `mirror top ${mirror[0]} below the leaderboard's bottom ${lb[1]}`);
+    assert.ok(mirror[1] <= 657, `mirror inside the window: ${mirror[1]}`);
   });
 
   await t.test('resizing the window resizes the eye view', async () => {
@@ -347,6 +386,18 @@ test('eye view: steering (#225)', async (t) => {
     assert.ok(Math.abs(after * DEG) < 1, `stops on release: ${(after * DEG).toFixed(2)}°`);
   });
 
+  await t.test('eye view: the mouse a little off the middle turns more slowly than far off', async () => {
+    const median = (r) => r.slice().sort((a, b) => a - b)[r.length >> 1];
+    const rateAt = async (x) => {
+      await page.mouse('mouseMoved', x, 400, 0);
+      await sleep(500);
+      const now = await page.eval('performance.now()');
+      return median(await page.eval(`window.__rates(${now - 300}, ${now})`));
+    };
+    const near = await rateAt(700), farOff = await rateAt(1100);
+    assert.ok(near > 0 && near < farOff * 0.5, `60 px right ${near.toFixed(2)} rad/s, 460 px right ${farOff.toFixed(2)} rad/s`);
+  });
+
   await t.test('eye view: the mouse right of the middle keeps turning right; in the middle, straight on', async () => {
     // Per frame in game time, so a slow, busy machine reads the same.
     await page.mouse('mouseMoved', 1100, 400, 0);
@@ -359,5 +410,23 @@ test('eye view: steering (#225)', async (t) => {
     now = await page.eval('performance.now()');
     const straight = await page.eval(`window.__rates(${now - 250}, ${now})`);
     assert.ok(straight.length > 0 && straight.every((r) => Math.abs(r) < 0.05), `straight on (rad/s): ${straight.map((r) => r.toFixed(3)).join(', ')}`);
+  });
+
+  await t.test('switching to eye view holds the heading until the mouse moves', async () => {
+    await pressV(page);
+    await page.waitFor('!window.wigglefeastDebug.view().eye', 'top view');
+    await page.mouse('mouseMoved', 1100, 300, 0); // top view: steer toward the pointer, far to the right
+    await sleep(200);
+    await pressV(page);
+    await page.waitFor('window.wigglefeastDebug.view().eye', 'eye view');
+    await sleep(500);
+    let now = await page.eval('performance.now()');
+    const held = await page.eval(`window.__rates(${now - 300}, ${now})`);
+    assert.ok(held.length > 0 && held.every((r) => Math.abs(r) < 0.05), `heading held (rad/s): ${held.map((r) => r.toFixed(3)).join(', ')}`);
+    await page.mouse('mouseMoved', 1100, 310, 0); // the mouse moves: it steers again, as a wheel
+    await sleep(500);
+    now = await page.eval('performance.now()');
+    const turning = await page.eval(`window.__rates(${now - 300}, ${now})`);
+    assert.ok(turning.length > 0 && turning.every((r) => r > 2), `turning right again (rad/s): ${turning.map((r) => r.toFixed(2)).join(', ')}`);
   });
 });

@@ -20,8 +20,13 @@ void main() {
   float r = sph.w, d2 = dot(c, c);
   // Skip a sphere the eye is inside (the worm's own head) and one wholly behind the eye.
   if (d2 < r * r * 1.21 || c.z > r) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  float s = 1.3 * r / sqrt(max(0.05, 1.0 - r * r / d2)); // covers the sphere's outline
-  vec3 p = c + vec3(corner * s, 0.0);
+  // A quad square to the ray through the centre, at the centre: the sphere's outline there is a
+  // circle of radius r / sqrt(1 - r^2 / d^2), wherever on screen it is.
+  vec3 f = normalize(c), side = cross(f, vec3(0.0, 1.0, 0.0));
+  side = dot(side, side) < 1e-6 ? vec3(1.0, 0.0, 0.0) : normalize(side); // straight up or down
+  vec3 up = cross(side, f);
+  float s = 1.05 * r / sqrt(max(0.05, 1.0 - r * r / d2));
+  vec3 p = c + (corner.x * side + corner.y * up) * s;
   vPos = p; vC = c; vR = r; vCol = col;
   gl_Position = uProj * vec4(p, 1.0);
 }`;
