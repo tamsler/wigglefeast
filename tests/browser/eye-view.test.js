@@ -95,9 +95,15 @@ test('eye view: V in the menu and while typing does nothing (#225)', async (t) =
 test('eye view: without WebGL 2 the top view stays, with a message (#225)', async (t) => {
   let page;
   t.after(() => page && page.close());
-  page = await launch(); // the GPU is off, so there is no WebGL 2
+  page = await launch();
+  // Some Chromes (Linux CI) still offer WebGL 2 in software with the GPU off: take it away
+  // before the game's scripts run, as a browser without WebGL 2 would be.
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) { return type === 'webgl2' ? null : get.call(this, type, ...rest); };
+  }` });
   await page.goto(gameUrl());
-  assert.equal(await hasWebGL2(page), false, 'this launch has no WebGL 2');
+  assert.equal(await hasWebGL2(page), false, 'this page has no WebGL 2');
   await page.startRun();
   await pressV(page);
   await page.frames(5);
