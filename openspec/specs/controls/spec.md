@@ -6,7 +6,7 @@ How the player steers, boosts, pauses and toggles sound on desktop and touch dev
 ## Requirements
 
 ### Requirement: Steering
-The player's worm SHALL steer toward the mouse pointer (relative to the worm's head on screen). Keyboard steering with A/D or Left/Right SHALL rotate the target heading, and takes over until the mouse moves again. On touch screens the first finger steers.
+In the top view, the player's worm SHALL steer toward the mouse pointer (relative to the worm's head on screen); the eye view steers differently (see *Mouse steering in eye view* and *Key steering in eye view*). Keyboard steering with A/D or Left/Right SHALL rotate the target heading, and takes over until the mouse moves again. On touch screens the first finger steers.
 
 #### Scenario: Mouse steering
 - **WHEN** the player moves the mouse to the right of their worm

@@ -6,7 +6,7 @@ A first-person way to see the arena: from inside the player's worm's head, looki
 ## Requirements
 
 ### Requirement: Switching views
-During a run, pressing V SHALL switch between the top view and the eye view. It SHALL NOT act while the player is typing in a text field, while Ctrl, Cmd or Alt is held, or when the key is auto-repeating. Each switch SHALL briefly confirm the new view on screen.
+During a run, pressing V SHALL switch between the top view and the eye view. It SHALL NOT act while the game is paused, while the player is typing in a text field, while Ctrl, Cmd or Alt is held, or when the key is auto-repeating. Each switch SHALL briefly confirm the new view on screen.
 
 #### Scenario: Into eye view
 - **WHEN** the player presses V during a run in the top view
