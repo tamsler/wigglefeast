@@ -17,6 +17,8 @@
 </head>
 <body>
   <canvas id="game"></canvas>
+  <!-- Eye view (#225): the 3D view, over the game canvas; pointer events pass through to it -->
+  <canvas id="eye" aria-hidden="true"></canvas>
 
   <!-- In-game HUD -->
   <!-- Achievement pop-up (#14) -->
@@ -34,6 +36,10 @@
       <div id="powerups"></div>
     </div>
     <div id="feed"></div>
+    <!-- Eye view mirrors (#225): empty frames the 3D view draws into -->
+    <div id="mirrorRear" class="mirror" aria-hidden="true"></div>
+    <div id="mirrorLeft" class="mirror" aria-hidden="true"></div>
+    <div id="mirrorRight" class="mirror" aria-hidden="true"></div>
     <!-- First-run hints (#10): one at a time, bottom centre, never takes a tap or a key -->
     <div id="tip" role="status" aria-live="polite"><span class="desk"></span><span class="touch"></span></div>
     <!-- Touch screens only, and only while playing -->
@@ -217,6 +223,7 @@
 
   <script src="engine.js"></script>
   <script src="audio.js"></script>
+  <script src="eye.js"></script>
   <script src="main.js"></script>
 </body>
 </html>
