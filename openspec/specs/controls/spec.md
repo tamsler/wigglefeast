@@ -6,7 +6,7 @@ How the player steers, boosts, pauses and toggles sound on desktop and touch dev
 ## Requirements
 
 ### Requirement: Steering
-The player's worm SHALL steer toward the mouse pointer (relative to the worm's head on screen). Keyboard steering with A/D or Left/Right SHALL rotate the target heading, and takes over until the mouse moves again. On touch screens the first finger steers.
+In the top view, the player's worm SHALL steer toward the mouse pointer (relative to the worm's head on screen); the eye view steers differently (see *Mouse steering in eye view* and *Key steering in eye view*). Keyboard steering with A/D or Left/Right SHALL rotate the target heading, and takes over until the mouse moves again. On touch screens the first finger steers.
 
 #### Scenario: Mouse steering
 - **WHEN** the player moves the mouse to the right of their worm
@@ -73,7 +73,7 @@ On touch screens, the boost and pause buttons SHALL be at least 44 CSS pixels in
 - **THEN** both buttons are fully visible and no HUD element overlaps another
 
 ### Requirement: Mouse steering in eye view
-In the eye view (see the eye-view spec) the mouse SHALL act as a steering wheel instead of a target. With the pointer left or right of the middle of the screen, the worm turns that way, harder the further out it is. Within a few pixels of the middle, the worm goes straight.
+In the eye view (see the eye-view spec) the mouse, or the steering finger on a touch screen, SHALL act as a steering wheel instead of a target. With the pointer left or right of the middle of the screen, the worm turns that way, harder the further out it is. Within a few pixels of the middle, the worm goes straight.
 
 #### Scenario: Steering wheel
 - **WHEN** in eye view the player holds the mouse pointer to the right of the middle of the screen
