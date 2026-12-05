@@ -73,7 +73,7 @@ On touch screens, the boost and pause buttons SHALL be at least 44 CSS pixels in
 - **THEN** both buttons are fully visible and no HUD element overlaps another
 
 ### Requirement: Mouse steering in eye view
-In the eye view (see the eye-view spec) the mouse SHALL act as a steering wheel instead of a target. With the pointer left or right of the middle of the screen, the worm turns that way, harder the further out it is. Within a few pixels of the middle, the worm goes straight.
+In the eye view (see the eye-view spec) the mouse, or the steering finger on a touch screen, SHALL act as a steering wheel instead of a target. With the pointer left or right of the middle of the screen, the worm turns that way, harder the further out it is. Within a few pixels of the middle, the worm goes straight.
 
 #### Scenario: Steering wheel
 - **WHEN** in eye view the player holds the mouse pointer to the right of the middle of the screen
