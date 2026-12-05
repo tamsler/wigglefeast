@@ -66,7 +66,9 @@ function removeProfile(dir) {
 const REPO = path.resolve(__dirname, '..', '..');
 const gameUrl = () => 'file://' + path.join(REPO, 'index.html');
 
-async function launch({ width = 1280, height = 800, mobile = false, profile } = {}) {
+// webgl: draw WebGL in software (SwiftShader) instead of turning the GPU off, for the eye view
+// (#225); it works the same with or without a graphics card, on the Mac and on CI.
+async function launch({ width = 1280, height = 800, mobile = false, profile, webgl = false } = {}) {
   const chrome = CHROME_CANDIDATES.find((p) => p && fs.existsSync(p));
   if (!chrome) throw new Error('Chrome not found; set CHROME_PATH');
   const ownProfile = !profile;
@@ -74,7 +76,8 @@ async function launch({ width = 1280, height = 800, mobile = false, profile } = 
   // The game makes sound (#9). --disable-audio-output gives every test browser a fake audio device, so
   // test runs never open the Mac's real audio output (hundreds of them left coreaudiod stuck and the
   // owner's audio crackling); --mute-audio as well, in case a build ignores the first.
-  const args = ['--headless=new', '--disable-gpu', '--disable-audio-output', '--mute-audio', '--remote-debugging-port=0', `--user-data-dir=${userDataDir}`,
+  const gpu = webgl ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--disable-gpu'];
+  const args = ['--headless=new', ...gpu, '--disable-audio-output', '--mute-audio', '--remote-debugging-port=0', `--user-data-dir=${userDataDir}`,
     `--window-size=${width},${height}`, '--no-first-run', '--no-default-browser-check'];
   if (process.env.CI) args.push('--no-sandbox', '--disable-dev-shm-usage');
   args.push('about:blank');
@@ -227,7 +230,7 @@ class Page {
   click(selector) { return this.eval(`document.querySelector(${JSON.stringify(selector)}).click()`); }
 
   key(type, code) {
-    const keys = { Space: [' ', 32], KeyW: ['w', 87], KeyA: ['a', 65], KeyP: ['p', 80], KeyM: ['m', 77], ArrowLeft: ['ArrowLeft', 37], ArrowUp: ['ArrowUp', 38] };
+    const keys = { Space: [' ', 32], KeyW: ['w', 87], KeyA: ['a', 65], KeyP: ['p', 80], KeyM: ['m', 77], KeyV: ['v', 86], ArrowLeft: ['ArrowLeft', 37], ArrowRight: ['ArrowRight', 39], ArrowUp: ['ArrowUp', 38] };
     const [key, vk] = keys[code];
     return this.send('Input.dispatchKeyEvent', { type, code, key, windowsVirtualKeyCode: vk });
   }

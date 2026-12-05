@@ -449,12 +449,17 @@
 
   // ---------------------------------------------------------------------------
   let W = 0, H = 0, DPR = 1;
+  // Eye view (#225): which view V has picked, and whether the eye view is on screen now.
+  let viewPick = 'top', eyeOn = false;
+  const eyeCanvas = $('eye');
   function resize() {
     DPR = Math.min(lowGfx ? 1 : 2, window.devicePixelRatio || 1);
     W = window.innerWidth;
     H = window.innerHeight;
     canvas.width = Math.round(W * DPR);
     canvas.height = Math.round(H * DPR);
+    eyeCanvas.width = eyeOn ? Math.round(W * DPR) : 1; // no big buffer while it is hidden
+    eyeCanvas.height = eyeOn ? Math.round(H * DPR) : 1;
     const ms = mini.getBoundingClientRect().width || 160;
     mini.width = Math.round(ms * DPR);
     mini.height = Math.round(ms * DPR);
@@ -1826,6 +1831,10 @@
         setAudio('sound', !settings.sound);
         if (mode === 'playing') feed(settings.sound ? '🔊 Sound on' : '🔇 Sound off', 'info');
         break;
+      case 'KeyV': // eye view (#225), during a run; Ctrl/Cmd/Alt+V belong to the browser or system
+        if (e.ctrlKey || e.metaKey || e.altKey || mode !== 'playing') break;
+        toggleView();
+        break;
       case 'Enter': // a focused button presses itself; running both started two runs (#184)
         if (e.target.closest && e.target.closest('button, a[href]')) break;
         if (mode === 'dead' && !$('death').classList.contains('hidden')) startPlaying();
@@ -1836,15 +1845,31 @@
     if (heldKeys.delete(e.code)) syncKeys();
   });
 
+  // Arrow keys in the eye view (#225): radians per second at first and at full speed, and the
+  // seconds of holding it takes to get there.
+  const KEY_TURN = { slow: 0.9, fast: 4.2, ramp: 0.6 };
+  let keyHeld = 0;
   function applyInput(dt) {
     const p = game.player;
     if (!p) return;
     if (input.left || input.right) {
       if (input.useMouse) input.keyAngle = p.angle;
       input.useMouse = false;
-      input.keyAngle += (input.right - input.left) * 4.2 * dt;
-    }
-    if (input.useMouse) {
+      if (eyeOn) {
+        // The worm turns only while a key is held, so letting go stops the turn at once; it starts
+        // slowly and speeds up, so a tap is a fine adjustment.
+        keyHeld += dt;
+        const k = Math.min(1, keyHeld / KEY_TURN.ramp);
+        input.keyAngle = p.angle + (input.right - input.left) * (KEY_TURN.slow + (KEY_TURN.fast - KEY_TURN.slow) * k * k) * dt;
+      } else input.keyAngle += (input.right - input.left) * 4.2 * dt;
+    } else keyHeld = 0;
+    if (input.useMouse && eyeOn) {
+      // Eye view: the pointer is a steering wheel. Left or right of the middle turns that way,
+      // further out turns harder, and the worm keeps turning while it stays there.
+      const off = input.mx - W / 2;
+      const s = Math.abs(off) < 6 ? 0 : Math.max(-1, Math.min(1, off / (W * 0.3)));
+      p.targetAngle = p.angle + s * 1.2;
+    } else if (input.useMouse) {
       const sx = (p.x - cam.x) * cam.z + W / 2, sy = (p.y - cam.y) * cam.z + H / 2;
       const dx = input.mx - sx, dy = input.my - sy;
       if (dx * dx + dy * dy > 16) p.targetAngle = Math.atan2(dy, dx);
@@ -1957,6 +1982,17 @@
     specialSprites: () => specialSprites.size, // #143
     specialLook: (kind) => SPECIAL_INFO[kind].look,
     specialsDrawn: () => specialsDrawn.slice(),
+    view: () => ({ pick: viewPick, eye: eyeOn, stats: eyeStats ? { ...eyeStats } : null }), // #225
+    // Where a world point (x, y, height) lands in eye view i (0 the main view, then the rear, left
+    // and right mirrors), in CSS pixels from that view's top-left; null if behind it.
+    eyeProject: (x, y, h, i = 0) => (eyeOn && eyeViews && eyeViews[i] ? eyeR.project(eyeViews[i], x, h, y) : null),
+    // Draws the eye view now and reads the colour at each [x, y] (CSS pixels) straight back.
+    eyeSample: (points) => {
+      if (!eyeOn) return null;
+      renderEye(performance.now() / 1000);
+      const g = eyeR.gl, px = new Uint8Array(4);
+      return points.map(([x, y]) => { g.readPixels(Math.round(x * DPR), Math.round((H - y) * DPR), 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); return [px[0], px[1], px[2]]; });
+    },
   };
 
   // part: 'all'; 'body' (everything but the eyes and boost arrows); 'head' (the first few
@@ -2232,6 +2268,75 @@
       namesDrawn.push({ id: w.id, label, color: ctx.fillStyle });
     }
     drawLearningCues(t, z, view);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Eye view (#225): the arena seen from inside the player's head, in 3D (eye.js), with a
+  // rear-view mirror and two side mirrors. V switches between it and the top view during a run.
+  // It shows only while the player's worm is alive in a run; the choice isn't stored.
+  let eyeR = null; // the 3D renderer, made when V first asks for it; tried again on each V until it works
+  const eyeRenderer = () => eyeR || (eyeR = (window.WormEye && window.WormEye.create(eyeCanvas)) || null);
+  eyeCanvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault(); // lets the browser restore it; the renderer is made again on the next V
+    eyeR = null;
+    if (viewPick === 'eye') {
+      viewPick = 'top';
+      feed('🗺 Top view (eye view stopped)', 'info');
+    }
+  });
+  function toggleView() {
+    let note = '';
+    viewPick = viewPick === 'eye' ? 'top' : 'eye';
+    if (viewPick === 'eye' && !eyeRenderer()) { viewPick = 'top'; note = ' (eye view needs WebGL 2)'; }
+    feed(viewPick === 'eye' ? '👀 Eye view' : '🗺 Top view' + note, 'info');
+  }
+  function syncView() {
+    const live = (mode === 'playing' || mode === 'paused') && !!game.player && !game.player.dead;
+    if (!live) viewPick = 'top'; // death and the menu end the eye view; a new run starts in the top view
+    const on = live && viewPick === 'eye' && !!eyeR;
+    if (on === eyeOn) return;
+    eyeOn = on;
+    document.body.classList.toggle('eye', on);
+    resize();
+  }
+
+  // The camera sits a little above the middle of the head and looks the way the worm moves, so it
+  // rises as the worm grows. Mirrors look back from the top of the head and leave out the body
+  // right behind it. How far you see grows with the worm as the top view zooms out (#163), capped.
+  const EYE = { height: 1.6, ahead: 0.3, pitch: -0.07, fov: 64, mirrorHeight: 2.8, mirrorPitch: -0.14, fog: [0.149, 0.118, 0.282], fogRange: [450, 2400], maxScale: 4 };
+  const MIRRORS = [
+    { el: $('mirrorRear'), look: Math.PI, fov: 30 }, // straight back
+    { el: $('mirrorLeft'), look: -0.75 * Math.PI, fov: 40 }, // back and to the left
+    { el: $('mirrorRight'), look: 0.75 * Math.PI, fov: 40 }, // back and to the right
+  ];
+  const MIRROR_SKIP = Math.ceil(4 / 0.42); // body segments in about 4 r behind the head (spacing 0.42 r)
+  let eyeViews = null, eyeStats = null;
+  function eyeViewsFor(p) {
+    const r = p.r, a = p.angle, fx = Math.cos(a), fz = Math.sin(a), hx = p.sx[0], hy = p.sy[0];
+    const views = [{
+      x: 0, y: 0, w: eyeCanvas.width, h: eyeCanvas.height, cssW: W, cssH: H,
+      eye: [hx + fx * r * EYE.ahead, r * EYE.height, hy + fz * r * EYE.ahead], yaw: a, pitch: EYE.pitch, fovY: EYE.fov * Math.PI / 180, flip: false, near: r * 0.3,
+      guide: { x: hx, z: hy, angle: a, half: r, from: r, to: r * 22, alpha: 0.6 }, // the lane ahead, one body wide
+    }];
+    for (const m of MIRRORS) {
+      const b = m.el.getBoundingClientRect(), bd = m.el.clientLeft; // inside the frame's border
+      if (!b.width) continue;
+      views.push({
+        x: Math.round((b.left + bd) * DPR), y: Math.round((H - b.bottom + bd) * DPR), w: Math.round((b.width - 2 * bd) * DPR), h: Math.round((b.height - 2 * bd) * DPR),
+        cssW: b.width - 2 * bd, cssH: b.height - 2 * bd,
+        eye: [hx, r * EYE.mirrorHeight, hy], yaw: a + m.look, pitch: EYE.mirrorPitch, fovY: m.fov * Math.PI / 180, flip: true, near: r * 0.3, skipOwn: MIRROR_SKIP,
+      });
+    }
+    return views;
+  }
+  function renderEye(t) {
+    const p = game.player;
+    const k = Math.min(EYE.maxScale, Math.max(1, 1 + (p.r - 14) / 35));
+    const extras = [];
+    for (const q of game.powerups) extras.push({ x: q.x, y: q.y, r: 18, c: POWERUP_INFO[q.type].color, ph: q.ph });
+    for (const q of game.specials) if (!q.dead) extras.push({ x: q.x, y: q.y, r: 24, c: '#ffffff', ph: q.ph });
+    eyeViews = eyeViewsFor(p);
+    eyeStats = eyeR.render({ game, player: p, t, extras, fog: EYE.fog, fogRange: [EYE.fogRange[0] * k, EYE.fogRange[1] * k], scale: k }, eyeViews);
   }
 
   // Minimap density (#80, #91): how much of each part of the arena other worms' bodies cover,
@@ -2525,7 +2630,9 @@
       for (let i = 0; i < steps; i++) game.update(h);
       updateCamera(dt);
     }
-    render(now / 1000);
+    syncView();
+    if (eyeOn) renderEye(now / 1000); // the 2D top view isn't drawn underneath
+    else render(now / 1000);
     drawSkinPreview(now);
     syncAudio();
     if (mode === 'playing' && game.player && !game.player.dead && (achTimer += dt) >= 0.5) {
