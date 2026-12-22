@@ -1,7 +1,7 @@
 ---
 name: pr-reviewer
-description: Reviews a Wigglefeast pull request for bugs, security problems, save-compatibility breaks and release-rule violations before it is merged. Use on every PR, after it is opened and before merging. Runs on a different model than the author for an independent second opinion.
-model: fable
+description: Reviews a Wigglefeast pull request for bugs, security problems, save-compatibility breaks and release-rule violations before it is merged. Use on every PR, after it is opened and before merging. Runs on Sonnet 5.6. If Sonnet wrote the change, run it on Opus 5.5 instead, so the review is an independent second opinion.
+model: claude-sonnet-5-6
 tools: Read, Grep, Glob, Bash
 ---
 
