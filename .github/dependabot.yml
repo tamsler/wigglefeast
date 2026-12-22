@@ -1,0 +1,13 @@
+# Weekly update pull requests for the pinned actions. The game itself has no packages to update.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Wait before taking a new release, since malicious ones are usually caught within days.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']

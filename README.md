@@ -127,6 +127,10 @@ The **Tests** workflow runs the suite on every PR that touches code. A PR that o
 
 Work is tracked in GitHub Issues. Feature-sized changes are planned with [OpenSpec](https://github.com/Fission-AI/OpenSpec) under `openspec/` (`/opsx:propose`, `/opsx:apply`, `/opsx:archive` in Claude Code); `openspec/specs/` describes how the game currently behaves.
 
+## Security
+
+To report a vulnerability, see [SECURITY.md](.github/SECURITY.md).
+
 ## License
 
 [MIT](LICENSE) © 2026 Thomas Amsler

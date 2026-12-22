@@ -1,3 +1,4 @@
+# Actions are pinned to commits, because a tag can be moved to different code. Dependabot updates them.
 name: Tag release
 
 on:
@@ -16,8 +17,9 @@ jobs:
     name: Tag and release new VERSION
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Create v<VERSION> tag and GitHub Release if new
         env:

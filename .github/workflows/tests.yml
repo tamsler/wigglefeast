@@ -1,3 +1,4 @@
+# Actions are pinned to commits, because a tag can be moved to different code. Dependabot updates them.
 name: Tests
 
 on:
@@ -19,8 +20,9 @@ jobs:
     outputs:
       run: ${{ steps.check.outputs.run }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - id: check
         name: Code or docs?
@@ -44,12 +46,14 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # A fresh runner reads Chrome's files off a cold disk, which made the first launch take 8-10 s
       # (#134). Read them in the background while Node is set up and the non-browser tests run.
       - name: Warm up Chrome (in the background)
         run: nohup .github/scripts/warm-chrome.sh > /dev/null 2>&1 &
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - name: Engine and browser tests (headless Chrome)
