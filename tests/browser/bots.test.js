@@ -29,7 +29,7 @@ test('bot count', async (t) => {
     assert.equal(JSON.parse(await page.eval(`localStorage.getItem('wormarena.settings')`)).botCount, 150);
   });
 
-  // Engine time and work per frame at each size (helpers/frames.js). Headless Chrome draws in
+  // Engine time per step and drawing per frame at each size (helpers/frames.js). Headless Chrome draws in
   // software, so these are loose smoke limits; the numbers are printed for the PR, and a phone
   // playtest decides the real limit (#81).
   await t.test('frame times stay reasonable at 30, 60 and 150 bots', async (st) => {

@@ -399,13 +399,13 @@ test('graphics quality: Low frames are measurably faster on a slow, sharp screen
   const frame = async (q) => {
     await page.eval(`document.querySelector('#qualityPick button[data-v="${q}"]').click()`);
     await page.frames(5);
-    return (await measureFrames(page, 30)).work; // not the time between frames, which comes in steps of 16.7 ms
+    return (await measureFrames(page, 30)).draw; // not the time between frames, which comes in steps of 16.7 ms
   };
   // High, Low, High, Low: so that a machine that gets busier or quieter cannot make one look better.
   const high = [await frame('high')], low = [await frame('low')];
   high.push(await frame('high'));
   low.push(await frame('low'));
   const h = Math.min(...high), l = Math.min(...low);
-  t.diagnostic(`work per frame at 4x CPU throttle, pixel ratio 2: High ${h.toFixed(1)} ms, Low ${l.toFixed(1)} ms (${(h / l).toFixed(1)}x faster)`);
+  t.diagnostic(`drawing per frame at 4x CPU throttle, pixel ratio 2: High ${h.toFixed(1)} ms, Low ${l.toFixed(1)} ms (${(h / l).toFixed(1)}x faster)`);
   assert.ok(l < h * 0.8, `Low ${l.toFixed(1)} ms is not clearly faster than High ${h.toFixed(1)} ms`);
 });

@@ -193,11 +193,11 @@ test('competing Play here requests hand over the newest world (#74)', async (t) 
     if (!document.getElementById('standby').classList.contains('hidden')) return;
     o.disconnect(); window.__player.mass = 4321; window.__game.time += 100; window.__tookOver = true;
   }).observe(document.getElementById('standby'), { attributes: true })`);
-  // B asks 1.5 s before C, so its 2 s wait ends well before C's even if the tabs' timers run late. The
+  // B asks 1 s before C, so its 2 s wait ends well before C's even if the tabs' timers run late. The
   // owner's last sign of life is set ahead, so that it doesn't go stale and end both waits at once.
   await b.eval(`localStorage.setItem('wormarena.session', JSON.stringify({ id: 'frozen', at: Date.now() + 10000 }));
     document.getElementById('playHere').click()`);
-  await new Promise((r) => setTimeout(r, 1500));
+  await new Promise((r) => setTimeout(r, 1000));
   await c.eval(`document.getElementById('playHere').click()`);
 
   // B may hand on to C at its next tick, before a poll of the panel would see it active.
@@ -211,4 +211,26 @@ test('competing Play here requests hand over the newest world (#74)', async (t) 
   await new Promise((r) => setTimeout(r, 3000)); // nothing still waiting takes over again
   assert.equal(await standby(c), false, 'C stays active');
   assert.equal(await standby(b), true, 'B stays on standby');
+
+  // The same rule within one tab, so that no two tabs' timers have to line up: when the session moves to
+  // another owner halfway through the wait, B asks that one and waits for it from the start.
+  await c.eval(`localStorage.setItem('wormarena.session', JSON.stringify({ id: 'frozen', at: Date.now() + 30000 }))`);
+  await c.waitFor(`!document.getElementById('standby').classList.contains('hidden')`, 'C stands by');
+  await b.waitFor(`JSON.parse(localStorage.getItem('wormarena.session')).id === 'frozen'`, 'B sees the frozen owner');
+  const { asked, waited } = await b.eval(`new Promise((resolve) => {
+    const panel = document.getElementById('standby'), request = () => JSON.parse(localStorage.getItem('wormarena.handover'));
+    let moved = 0, asked = false;
+    new MutationObserver((_, o) => {
+      if (!panel.classList.contains('hidden')) return;
+      o.disconnect(); clearInterval(poll); resolve({ asked, waited: Date.now() - moved });
+    }).observe(panel, { attributes: true });
+    document.getElementById('playHere').click();
+    setTimeout(() => {
+      moved = Date.now();
+      localStorage.setItem('wormarena.session', JSON.stringify({ id: 'frozen too', at: moved + 30000 }));
+    }, 500);
+    const poll = setInterval(() => { const r = request(); if (moved && r && r.at >= moved) asked = true; }, 20);
+  })`);
+  assert.ok(asked, 'B asks the new owner');
+  assert.ok(waited >= 1950, `B waits for the new owner from the start (${waited} ms)`);
 });
