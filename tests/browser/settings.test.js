@@ -4,6 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { launch, gameUrl } = require('../helpers/browser');
+const { measureFrames } = require('../helpers/frames');
 
 const SETTINGS = 'JSON.parse(localStorage.getItem("wormarena.settings") || "null")';
 const hidden = (page, id) => page.eval(`document.getElementById(${JSON.stringify(id)}).classList.contains('hidden')`);
@@ -395,20 +396,16 @@ test('graphics quality: Low frames are measurably faster on a slow, sharp screen
   await page.startRun('Bench');
   await page.eval('window.__player.shield = 1e6; window.__player.mass = 3000');
   await page.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-  const median = () => page.eval(`new Promise((res) => {
-    const ts = [], f = (t) => { ts.push(t); ts.length > 40 ? res(ts.slice(1).map((v, i) => v - ts[i]).sort((a, b) => a - b)[20]) : requestAnimationFrame(f); };
-    requestAnimationFrame(f);
-  })`);
   const frame = async (q) => {
     await page.eval(`document.querySelector('#qualityPick button[data-v="${q}"]').click()`);
     await page.frames(5);
-    return median();
+    return (await measureFrames(page, 30)).work; // not the time between frames, which comes in steps of 16.7 ms
   };
   // High, Low, High, Low: so that a machine that gets busier or quieter cannot make one look better.
   const high = [await frame('high')], low = [await frame('low')];
   high.push(await frame('high'));
   low.push(await frame('low'));
   const h = Math.min(...high), l = Math.min(...low);
-  t.diagnostic(`median frame at 4x CPU throttle, pixel ratio 2: High ${h.toFixed(1)} ms, Low ${l.toFixed(1)} ms (${(h / l).toFixed(1)}x faster)`);
+  t.diagnostic(`work per frame at 4x CPU throttle, pixel ratio 2: High ${h.toFixed(1)} ms, Low ${l.toFixed(1)} ms (${(h / l).toFixed(1)}x faster)`);
   assert.ok(l < h * 0.8, `Low ${l.toFixed(1)} ms is not clearly faster than High ${h.toFixed(1)} ms`);
 });

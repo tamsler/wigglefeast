@@ -18,11 +18,12 @@ test('a second tab shares storage with the first', async (t) => {
     // Chrome copies localStorage between tabs asynchronously, so the other tab may see the old
     // value for a moment (#162): wait for it rather than reading once.
     await other.waitFor(`localStorage.getItem('probe') === ${JSON.stringify(where)}`, `${where}: storage is shared`, 5000);
+    // The event can come a moment after the value.
+    if (where === 'http') await other.waitFor(`window.__events.includes('probe')`, 'storage events reach other tabs over http', 5000);
     await page.frames(5);
     const events = await other.eval('window.__events');
     // The game must not rely on these events (design decision 3); this just records what Chrome does.
     t.diagnostic(`${where}: storage event delivered to the other tab: ${events.includes('probe')}`);
-    if (where === 'http') assert.ok(events.includes('probe'), 'storage events reach other tabs over http');
   }
 });
 
@@ -106,16 +107,22 @@ test('one active game across tabs (#45)', async (t) => {
 
   await t.test('a stale owner is taken over at once; an unresponsive one after about 2 s', async () => {
     await front(b);
-    await b.eval(`localStorage.setItem('wormarena.session', JSON.stringify({ id: 'gone', at: Date.now() - 10000 }))`);
+    // Written in A, the owner: A renews its claim every second, and one renewed just before it hears of
+    // a change made in another tab would, rightly, win the game back.
+    await a.eval(`localStorage.setItem('wormarena.session', JSON.stringify({ id: 'gone', at: Date.now() - 10000 }))`);
+    await a.waitFor(`!document.getElementById('standby').classList.contains('hidden')`, 'A stands by');
+    await b.waitFor(`JSON.parse(localStorage.getItem('wormarena.session')).id === 'gone'`, 'B sees that the owner is gone');
     let t0 = Date.now();
     await b.click('#playHere');
     await b.waitFor(`document.getElementById('standby').classList.contains('hidden')`, 'B takes over');
     assert.ok(Date.now() - t0 < 1500, 'a stale session is taken over without waiting');
-    await a.waitFor(`!document.getElementById('standby').classList.contains('hidden')`, 'A stands by');
+    assert.equal(await standby(a), true, 'A still stands by');
 
     // A session that looks alive but never answers (e.g. a frozen window).
     await b.eval(`localStorage.setItem('wormarena.session', JSON.stringify({ id: 'frozen', at: Date.now() }))`);
     await b.waitFor(`!document.getElementById('standby').classList.contains('hidden')`, 'B notices it lost the session');
+    // Seen alive just now, or it could go stale (after 3 s) before B's 2 s wait is over.
+    await b.eval(`localStorage.setItem('wormarena.session', JSON.stringify({ id: 'frozen', at: Date.now() }))`);
     t0 = Date.now();
     await b.click('#playHere');
     await b.waitFor(`document.getElementById('standby').classList.contains('hidden')`, 'B takes over after waiting');
@@ -186,8 +193,11 @@ test('competing Play here requests hand over the newest world (#74)', async (t) 
     if (!document.getElementById('standby').classList.contains('hidden')) return;
     o.disconnect(); window.__player.mass = 4321; window.__game.time += 100; window.__tookOver = true;
   }).observe(document.getElementById('standby'), { attributes: true })`);
-  await b.eval(`document.getElementById('playHere').click()`);
-  await new Promise((r) => setTimeout(r, 500));
+  // B asks 1.5 s before C, so its 2 s wait ends well before C's even if the tabs' timers run late. The
+  // owner's last sign of life is set ahead, so that it doesn't go stale and end both waits at once.
+  await b.eval(`localStorage.setItem('wormarena.session', JSON.stringify({ id: 'frozen', at: Date.now() + 10000 }));
+    document.getElementById('playHere').click()`);
+  await new Promise((r) => setTimeout(r, 1500));
   await c.eval(`document.getElementById('playHere').click()`);
 
   // B may hand on to C at its next tick, before a poll of the panel would see it active.

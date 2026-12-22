@@ -326,8 +326,12 @@ test('volume levels', async (t) => {
       window.__gains.push(g);
       if (window.__gains.length === 2) { // the master gain is made first, the effects gain second
         window.__tap = this.createAnalyser();
-        window.__tap.fftSize = 2048;
+        window.__tap.fftSize = 32768;
         window.__gains[0].connect(window.__tap);
+        const silence = this.createConstantSource(); // keeps the tap recording between sounds
+        silence.offset.value = 0;
+        silence.connect(window.__tap);
+        silence.start();
       }
       return g;
     };
@@ -337,16 +341,24 @@ test('volume levels', async (t) => {
   const slide = (id, v) => page.eval(`(() => { const e = document.getElementById('${id}'); e.value = ${v}; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); })()`);
   const eats = () => page.eval(`window.wigglefeastDebug.sounds().filter((n) => n === 'eat').length`);
   // The highest level at the master output while one eating pop plays, after a short wait so that a
-  // volume change has finished ramping and earlier sounds have died away.
-  const peak = () => page.eval(`new Promise((res) => setTimeout(() => {
-    let max = 0; const t0 = performance.now(), buf = new Float32Array(window.__tap.fftSize);
-    window.WormAudio.play('eat', { size: 0.5 });
-    (function sample() {
-      window.__tap.getFloatTimeDomainData(buf);
-      for (const v of buf) max = Math.max(max, Math.abs(v));
-      performance.now() - t0 < 250 ? requestAnimationFrame(sample) : res(max);
+  // volume change has finished ramping and earlier sounds have died away. Both waits go by the audio
+  // clock and the tap keeps the last 0.7 s, so it hears the whole pop however slowly the page runs.
+  const peak = () => page.eval(`new Promise((res) => {
+    const tap = window.__tap, ac = tap.context, buf = new Float32Array(tap.fftSize);
+    const at = (time, then) => (ac.currentTime >= time ? then() : setTimeout(at, 10, time, then));
+    (function measure() {
+      at(ac.currentTime + 0.25, () => {
+        const t0 = ac.currentTime;
+        window.WormAudio.play('eat', { size: 0.5 });
+        at(t0 + 0.25, () => {
+          tap.getFloatTimeDomainData(buf);
+          const n = Math.ceil((ac.currentTime - t0) * ac.sampleRate);
+          if (n > buf.length) return measure(); // held up so long that the pop has left the tap: again
+          res(buf.subarray(-n).reduce((max, v) => Math.max(max, Math.abs(v)), 0));
+        });
+      });
     })();
-  }, 250))`);
+  })`);
   const ratio = async (base) => (await peak()) / base;
   await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 5, y: 5, button: 'left', clickCount: 1 });
   await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 5, y: 5, button: 'left', clickCount: 1 });

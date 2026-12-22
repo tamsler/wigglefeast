@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { launch, gameUrl } = require('../helpers/browser');
+const { measureFrames, describe, MAX_ENGINE, MAX_LOAD } = require('../helpers/frames');
 
 test('bot count', async (t) => {
   let page;
@@ -28,7 +29,7 @@ test('bot count', async (t) => {
     assert.equal(JSON.parse(await page.eval(`localStorage.getItem('wormarena.settings')`)).botCount, 150);
   });
 
-  // Engine time per frame and frame intervals over 3 s at each size. Headless Chrome draws in
+  // Engine time and work per frame at each size (helpers/frames.js). Headless Chrome draws in
   // software, so these are loose smoke limits; the numbers are printed for the PR, and a phone
   // playtest decides the real limit (#81).
   await t.test('frame times stay reasonable at 30, 60 and 150 bots', async (st) => {
@@ -38,25 +39,9 @@ test('bot count', async (t) => {
       await page.eval('window.__player.shield = 1e9');
       // At 150 every worm also has a magnet, so the magnet fields' drawing cost is in the worst case (#103).
       if (botCount === 150) await page.eval('window.__game.worms.forEach((w) => { w.pw.magnet = 16; })');
-      const m = await page.eval(`new Promise((resolve) => {
-        const g = window.__game, orig = g.update;
-        let engine = 0;
-        g.update = function (dt) { const t0 = performance.now(); orig.call(this, dt); engine += performance.now() - t0; };
-        const frames = [];
-        let last = performance.now();
-        const end = last + 3000;
-        const tick = (now) => {
-          frames.push(now - last); last = now;
-          if (now < end) return requestAnimationFrame(tick);
-          delete g.update;
-          frames.sort((a, b) => a - b);
-          resolve({ engine: engine / frames.length, p50: frames[frames.length >> 1], p95: frames[Math.floor(frames.length * 0.95)], frames: frames.length });
-        };
-        requestAnimationFrame(tick);
-      })`);
-      st.diagnostic(`${botCount} bots${botCount === 150 ? ', all with magnets' : ''}: engine ${m.engine.toFixed(2)} ms/frame, frame p50 ${m.p50.toFixed(1)} ms, p95 ${m.p95.toFixed(1)} ms (${m.frames} frames)`);
-      assert.ok(m.engine < 12, `${botCount} bots: engine ${m.engine.toFixed(2)} ms per frame`);
-      assert.ok(m.p50 < 50, `${botCount} bots: median frame ${m.p50.toFixed(1)} ms`);
+      const m = await measureFrames(page);
+      st.diagnostic(`${botCount} bots${botCount === 150 ? ', all with magnets' : ''}: ${describe(m)}`);
+      assert.ok(m.engine < MAX_ENGINE && m.load < MAX_LOAD, `${botCount} bots: ${describe(m)}`);
       await page.press('KeyP');
       await page.click('#endRun');
     }

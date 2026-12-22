@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { launch, gameUrl, sleep } = require('../helpers/browser');
+const { measureFrames, describe, MAX_ENGINE, MAX_LOAD } = require('../helpers/frames');
 
 // The game leaves its world transform (zoom × device pixel ratio) on the canvas after each frame.
 const ZOOM = `(() => document.getElementById('game').getContext('2d').getTransform().a / devicePixelRatio)()`;
@@ -59,26 +60,10 @@ test('massive worms', async (t) => {
     await page.eval(`window.__player.mass = 50000; window.__player.skin = window.WormEngine.SKINS.find((s) => s.name === 'Inferno')`);
     await sleep(1500); // the body grows to its new length
     assert.equal(await page.eval('window.wigglefeastDebug.audioState().musicPlaying'), true, 'measured with music playing');
-    const m = await page.eval(`new Promise((resolve) => {
-      const g = window.__game, orig = g.update;
-      let engine = 0;
-      g.update = function (dt) { const t0 = performance.now(); orig.call(this, dt); engine += performance.now() - t0; };
-      const frames = [];
-      let last = performance.now();
-      const end = last + 3000;
-      const tick = (now) => {
-        frames.push(now - last); last = now;
-        if (now < end) return requestAnimationFrame(tick);
-        delete g.update;
-        frames.sort((a, b) => a - b);
-        resolve({ engine: engine / frames.length, p50: frames[frames.length >> 1], p95: frames[Math.floor(frames.length * 0.95)], segments: window.__player.sx.length });
-      };
-      requestAnimationFrame(tick);
-    })`);
-    st.diagnostic(`player at 50,000 (${m.segments} segments): engine ${m.engine.toFixed(2)} ms/frame, frame p50 ${m.p50.toFixed(1)} ms, p95 ${m.p95.toFixed(1)} ms`);
+    const m = await measureFrames(page);
+    st.diagnostic(`player at 50,000 (${await page.eval('window.__player.sx.length')} segments): ${describe(m)}`);
     // Same loose smoke limits as the 150-bot check (#81).
-    assert.ok(m.engine < 12, `engine ${m.engine.toFixed(2)} ms per frame`);
-    assert.ok(m.p50 < 50, `median frame ${m.p50.toFixed(1)} ms`);
+    assert.ok(m.engine < MAX_ENGINE && m.load < MAX_LOAD, describe(m));
   });
 
   await t.test('frames stay fast with the player and a second giant at 1,000,000 mass (#204)', async (st) => {
@@ -98,27 +83,12 @@ test('massive worms', async (t) => {
       g.rebuildFoodGrid();
     })()`);
     await sleep(1500);
-    const m = await page.eval(`new Promise((resolve) => {
-      const g = window.__game, orig = g.update;
-      let engine = 0;
-      g.update = function (dt) { const t0 = performance.now(); orig.call(this, dt); engine += performance.now() - t0; };
-      const frames = [];
-      let last = performance.now();
-      const end = last + 3000;
-      const tick = (now) => {
-        frames.push(now - last); last = now;
-        if (now < end) return requestAnimationFrame(tick);
-        delete g.update;
-        frames.sort((a, b) => a - b);
-        resolve({ engine: engine / frames.length, p50: frames[frames.length >> 1], p95: frames[Math.floor(frames.length * 0.95)], segments: window.__player.sx.length, mass: window.__player.mass, dead: window.__player.dead });
-      };
-      requestAnimationFrame(tick);
-    })`);
-    st.diagnostic(`player at 1,000,000 (${m.segments} segments): engine ${m.engine.toFixed(2)} ms/frame, frame p50 ${m.p50.toFixed(1)} ms, p95 ${m.p95.toFixed(1)} ms`);
-    assert.ok(!m.dead && m.mass > 9e5, `the giant is still alive (${Math.round(m.mass)})`);
-    assert.ok(m.segments < 1000, `${m.segments} segments`);
-    assert.ok(m.engine < 12, `engine ${m.engine.toFixed(2)} ms per frame`);
-    assert.ok(m.p50 < 50, `median frame ${m.p50.toFixed(1)} ms`);
+    const m = await measureFrames(page);
+    const { segments, mass, dead } = await page.eval(`({ segments: window.__player.sx.length, mass: window.__player.mass, dead: window.__player.dead })`);
+    st.diagnostic(`player at 1,000,000 (${segments} segments): ${describe(m)}`);
+    assert.ok(!dead && mass > 9e5, `the giant is still alive (${Math.round(mass)})`);
+    assert.ok(segments < 1000, `${segments} segments`);
+    assert.ok(m.engine < MAX_ENGINE && m.load < MAX_LOAD, describe(m));
     await page.eval(`window.__player.mass = 15`);
   });
 
