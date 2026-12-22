@@ -6,7 +6,7 @@ Single-player snake-style browser game in plain HTML, CSS and JavaScript, with n
 
 - `node --test "tests/**/*.test.js"`: every test. Needs Node 22+ and Google Chrome.
 - `node tests/shard.js 2/5`: one of the five parts CI runs. Running all five at the same time is the quickest full run, about 3 minutes.
-- `.github/scripts/check-version.sh origin/main`: whether the change needs a new version.
+- `.github/scripts/check-version.sh origin/main`: whether the committed changes need a new version.
 
 ## Rules the code depends on
 
@@ -19,9 +19,9 @@ Single-player snake-style browser game in plain HTML, CSS and JavaScript, with n
 ## Workflow
 
 - **Issue first.** Every change has a GitHub issue and lands through a branch and a pull request whose description says `Closes #N`.
-- **Features** (label `needs-openspec`) are planned with [OpenSpec](https://github.com/Fission-AI/OpenSpec): propose, wait for the user to approve the plan, build, then archive after the merge. Bugs and chores skip this.
+- **Features** (label `needs-openspec`) are planned with [OpenSpec](https://github.com/Fission-AI/OpenSpec): propose (`/opsx:propose` in Claude Code), wait for the user to approve the plan, build (`/opsx:apply`), then archive after the merge (`/opsx:archive`). Bugs and chores skip this.
 - `openspec/specs/` describes how the game behaves now. Read the matching spec before changing behavior. Leave `openspec/changes/archive/` as it is.
-- **Tests:** run them all before opening a pull request. Every bug fix gets a regression test: engine logic in `tests/engine.test.js`, bots in `tests/bots.test.js`, the page in `tests/browser/`.
+- **Tests:** run them all before opening a pull request. Every bug fix gets a regression test: engine logic in `tests/engine.test.js`, bots in `tests/bots.test.js`, the page in `tests/browser/`, using the helpers in `tests/helpers/`.
 
 ## Review by another model
 
@@ -33,8 +33,8 @@ Check each finding yourself. Fix the real ones, and note the dismissed ones with
 
 - Merging to `main` publishes the game to https://tamsler.github.io/wigglefeast/ through GitHub Pages.
 - `main` only accepts pull requests that pass *Tests* and *Release version bumped*, for admins too. Never weaken a check to get a merge through.
-- An agent may squash-merge its own pull request once the checks pass and the review is dealt with.
-- A pull request that changes a shipped game file raises `VERSION` in `sw.js` (semver, never reused or lowered). Merging it tags the version and publishes a GitHub Release, which can't be changed afterwards.
+- Claude may squash-merge its own pull request once the checks pass and the review is dealt with.
+- A pull request that changes a shipped game file raises `VERSION` in `sw.js` (semver, never reused or lowered). Merging it tags the version and publishes a GitHub Release. Its tag can't be moved or reused.
 
 ## GitHub
 

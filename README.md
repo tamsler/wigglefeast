@@ -77,9 +77,11 @@ Storage keys: `wormarena.world`, `wormarena.profile`, `wormarena.settings`, `wor
 
 - `engine.js`: simulation (worms, food, collisions, bot AI). No DOM, so it can run headless in Node.
 - `main.js`: canvas rendering, camera, input, HUD and menus.
+- `eye.js`: the eye view, drawn with WebGL 2.
+- `audio.js`: sound effects and music, generated with Web Audio.
 - `index.html`, `style.css`: page and UI.
 - `manifest.webmanifest`, `sw.js`, `icons/`: installable app + offline support and release versioning.
-- `tools/`: `balance.js` (headless balance report) and `make-icons.js` (draws the app icons). Not shipped with the game.
+- `tools/`: `balance.js` (headless balance report), `coil.js` (measures how bots escape a coil) and `make-icons.js` (draws the app icons). Not shipped with the game.
 - `tests/`: engine and browser tests (see Tests).
 - `openspec/`: specs and change plans (see Planning).
 
