@@ -3,13 +3,28 @@
 // Run with `node --test "tests/**/*.test.js"`.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { launch, gameUrl, sleep } = require('../helpers/browser');
+const { launch, gameUrl } = require('../helpers/browser');
 
 const hidden = (id) => `document.getElementById('${id}').classList.contains('hidden')`;
 const view = (page) => page.eval('window.wigglefeastDebug.view()');
-const lastFeed = (page) => page.eval(`(() => { const d = [...document.querySelectorAll('#feed div')]; return d.length ? d[d.length - 1].textContent : ''; })()`);
+// Keeps every message about the view. The feed itself shows only the newest few, and a power-up or a
+// kill can add one at any moment, so its last message need not be the one a key press caused.
+const logViewFeed = (page) => page.eval(`(() => {
+  window.__viewFeed = [];
+  new MutationObserver((changes) => {
+    for (const c of changes) for (const n of c.addedNodes) if (/^(👀|🗺)/u.test(n.textContent)) window.__viewFeed.push(n.textContent);
+  }).observe(document.getElementById('feed'), { childList: true });
+})()`);
+const viewFeed = (page) => page.eval('window.__viewFeed.splice(0)'); // the messages since the last call
 const pressV = (page, extra = {}) => page.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyV', key: 'v', windowsVirtualKeyCode: 86, ...extra })
   .then(() => page.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyV', key: 'v', windowsVirtualKeyCode: 86 }));
+// Starts a step in a running game with the eye view on or off, whatever the step before left behind,
+// so one failure doesn't make the next steps fail too.
+async function inView(page, eye) {
+  if (!(await page.eval(hidden('paused')))) { await page.press('KeyP'); await page.waitFor(hidden('paused'), 'resumed'); }
+  await page.frames(2);
+  if ((await view(page)).eye !== eye) { await pressV(page); await page.waitFor(`window.wigglefeastDebug.view().eye === ${eye}`, eye ? 'eye view on' : 'top view'); }
+}
 const hasWebGL2 = (page) => page.eval(`!!document.createElement('canvas').getContext('webgl2')`);
 
 test('eye view: switching and when it shows (#225)', async (t) => {
@@ -18,6 +33,7 @@ test('eye view: switching and when it shows (#225)', async (t) => {
   page = await launch({ webgl: true });
   await page.goto(gameUrl());
   if (!(await hasWebGL2(page))) { t.skip('this Chrome has no WebGL 2, even in software'); return; }
+  await logViewFeed(page);
   await page.startRun();
   await page.eval('window.__player.shield = 1e9');
 
@@ -25,16 +41,17 @@ test('eye view: switching and when it shows (#225)', async (t) => {
     assert.equal((await view(page)).eye, false, 'a run starts in the top view');
     await pressV(page);
     await page.waitFor('window.wigglefeastDebug.view().eye', 'eye view on');
-    assert.equal(await lastFeed(page), '👀 Eye view');
+    assert.deepEqual(await viewFeed(page), ['👀 Eye view']);
     assert.equal(await page.eval(`document.body.classList.contains('eye')`), true);
     assert.ok((await view(page)).stats.spheres > 0, 'the 3D view drew something');
     await pressV(page);
     await page.waitFor('!window.wigglefeastDebug.view().eye', 'top view again');
-    assert.equal(await lastFeed(page), '🗺 Top view');
+    assert.deepEqual(await viewFeed(page), ['🗺 Top view']);
     assert.equal(await page.eval(`document.body.classList.contains('eye')`), false);
   });
 
   await t.test('holding V switches once; Ctrl+V does nothing', async () => {
+    await inView(page, false);
     await page.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyV', key: 'v', windowsVirtualKeyCode: 86 });
     for (let i = 0; i < 5; i++) await page.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyV', key: 'v', windowsVirtualKeyCode: 86, autoRepeat: true });
     await page.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyV', key: 'v', windowsVirtualKeyCode: 86 });
@@ -46,6 +63,7 @@ test('eye view: switching and when it shows (#225)', async (t) => {
   });
 
   await t.test('pausing keeps the eye view; resuming continues in it', async () => {
+    await inView(page, true);
     await page.press('KeyP');
     await page.waitFor(`!${hidden('paused')}`, 'paused');
     await page.frames(3);
@@ -56,6 +74,7 @@ test('eye view: switching and when it shows (#225)', async (t) => {
   });
 
   await t.test('dying returns to the top view, and the next run starts there', async () => {
+    await inView(page, true);
     await page.eval('window.__game.kill(window.__player, null)');
     await page.waitFor(`!${hidden('death')}`, 'death screen');
     await page.frames(3);
@@ -68,11 +87,11 @@ test('eye view: switching and when it shows (#225)', async (t) => {
 
   await t.test('losing the 3D context drops to the top view; V brings it back once restored', async () => {
     await page.eval('window.__player.shield = 1e9');
-    await pressV(page);
-    await page.waitFor('window.wigglefeastDebug.view().eye', 'eye view on');
+    await inView(page, true);
+    await viewFeed(page);
     await page.eval(`window.__lose = document.getElementById('eye').getContext('webgl2').getExtension('WEBGL_lose_context'); window.__lose.loseContext()`);
     await page.waitFor('!window.wigglefeastDebug.view().eye', 'top view after the context is lost');
-    assert.equal(await lastFeed(page), '🗺 Top view (eye view stopped)');
+    assert.deepEqual(await viewFeed(page), ['🗺 Top view (eye view stopped)']);
     await page.eval(`new Promise((r) => { document.getElementById('eye').addEventListener('webglcontextrestored', r, { once: true }); window.__lose.restoreContext(); })`);
     await pressV(page);
     await page.waitFor('window.wigglefeastDebug.view().eye', 'eye view again');
@@ -104,11 +123,12 @@ test('eye view: without WebGL 2 the top view stays, with a message (#225)', asyn
   }` });
   await page.goto(gameUrl());
   assert.equal(await hasWebGL2(page), false, 'this page has no WebGL 2');
+  await logViewFeed(page);
   await page.startRun();
   await pressV(page);
   await page.frames(5);
   assert.deepEqual([(await view(page)).eye, (await view(page)).pick], [false, 'top']);
-  assert.equal(await lastFeed(page), '🗺 Top view (eye view needs WebGL 2)');
+  assert.deepEqual(await viewFeed(page), ['🗺 Top view (eye view needs WebGL 2)']);
   assert.equal(await page.eval(`getComputedStyle(document.getElementById('mirrorRear')).display`), 'none', 'no mirrors');
   assert.equal(page.exceptions.length, 0, page.exceptions.join('\n'));
 });
@@ -292,41 +312,44 @@ test('eye view: what it shows, mirrors and lane (#225)', async (t) => {
   });
 });
 
-// Records the player's heading every frame, by the frame's own timestamp (the one the game's dt
-// comes from), and when keys go down and up.
+// Records the player's heading after every frame of the game, and the frame at which a key went down
+// or up. The tests below count frames and game time, never the clock: a busy machine can go without a
+// frame for longer than any fixed wait, and the game counts at most 0.1 s a frame.
 const RECORD = `(() => {
-  window.__rec = [];
-  const f = (t) => { const p = window.__player; if (p && !p.dead) window.__rec.push([t, p.angle, p.targetAngle]); requestAnimationFrame(f); };
+  const rec = [{ angle: window.__player.angle, target: window.__player.targetAngle, dt: 0, time: 0 }];
+  let last = null;
+  window.__tap = false; // true: let go of the left arrow after the first frame with it down
+  const f = (t) => {
+    requestAnimationFrame(f);
+    const p = window.__player, dt = last === null ? 0 : Math.max(0, Math.min(0.1, (t - last) / 1000));
+    last = t;
+    if (!p || p.dead) return;
+    rec.push({ angle: p.angle, target: p.targetAngle, dt, time: rec[rec.length - 1].time + dt });
+    if (window.__tap && window.__up < window.__down) { window.__tap = false; window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowLeft' })); }
+  };
   requestAnimationFrame(f);
-  window.addEventListener('keydown', (e) => { if (!e.repeat) window.__down = performance.now(); }, true);
-  window.addEventListener('keyup', () => { window.__up = performance.now(); }, true);
-  // Signed turn (radians, + is to the right) between two page times.
-  window.__turn = (t0, t1) => {
-    let s = 0;
-    for (let i = 1; i < window.__rec.length; i++) {
-      const [t, a] = window.__rec[i];
-      if (t <= t0 || t > t1) continue;
-      let d = a - window.__rec[i - 1][1];
-      while (d > Math.PI) d -= 2 * Math.PI;
-      while (d < -Math.PI) d += 2 * Math.PI;
-      s += d;
-    }
-    return s;
-  };
-  // Each frame's turn rate (radians per second of game time; the game counts at most 0.1 s a frame)
-  // for the frames between two page times: of the heading (k = 1) or of the target heading (k = 2).
-  window.__rates = (t0, t1, k = 1) => {
-    const out = [];
-    for (let i = 1; i < window.__rec.length; i++) {
-      const t = window.__rec[i][0], tp = window.__rec[i - 1][0], a = window.__rec[i][k], ap = window.__rec[i - 1][k];
-      if (t <= t0 || t > t1) continue;
-      let d = a - ap;
-      while (d > Math.PI) d -= 2 * Math.PI;
-      while (d < -Math.PI) d += 2 * Math.PI;
-      out.push(d / Math.min(0.1, (t - tp) / 1000));
-    }
-    return out;
-  };
+  // The game handles a key in the next frame, so the frames from __down up to __up had it down.
+  window.__down = window.__up = 0;
+  window.addEventListener('keydown', (e) => { if (!e.repeat) window.__down = rec.length; }, true);
+  window.addEventListener('keyup', () => { if (window.__up <= window.__down) window.__up = rec.length; }, true);
+  // Waits for that many seconds of game time (0.1 s is at least one frame); returns the next frame's number.
+  window.__play = (seconds) => new Promise((resolve, reject) => {
+    const from = rec[rec.length - 1].time, start = performance.now();
+    const check = () => {
+      if (rec[rec.length - 1].time - from >= seconds - 1e-9) resolve(rec.length);
+      else if (performance.now() - start > 30000) reject(new Error('the game stood still'));
+      else requestAnimationFrame(check);
+    };
+    requestAnimationFrame(check);
+  });
+  // How far (radians, + is to the right) the heading or the target turned in each frame from i up to j.
+  const turns = (i, j, what) => rec.slice(i, j).map((r, k) => {
+    const d = r[what] - rec[i + k - 1][what];
+    return { d: d - 2 * Math.PI * Math.round(d / (2 * Math.PI)), dt: r.dt };
+  });
+  window.__turn = (i, j) => turns(i, j, 'angle').reduce((sum, r) => sum + r.d, 0);
+  // The same as turn rates, in radians per second of game time.
+  window.__rates = (i, j, what = 'angle') => turns(i, j, what).filter((r) => r.dt > 0).map((r) => r.d / r.dt);
 })()`;
 const DEG = 180 / Math.PI;
 
@@ -339,94 +362,84 @@ test('eye view: steering (#225)', async (t) => {
   await page.startRun();
   await page.eval(`window.__player.shield = 1e9; window.__player.mass = 60`);
   await page.eval(RECORD);
-  const tapKey = async (code, ms) => { await page.key('keyDown', code); await sleep(ms); await page.key('keyUp', code); };
+  const play = (seconds) => page.eval(`window.__play(${seconds})`);
   const turn = (from, to) => page.eval(`window.__turn(${from}, ${to})`);
+  const rates = (from, to, what = 'angle') => page.eval(`window.__rates(${from}, ${to}, '${what}')`);
+  // Turn rates over 0.3 s of game time, once the last input has had 0.2 s to take effect.
+  const steadyRates = async () => { const from = await play(0.2); return rates(from, await play(0.3)); };
+  const list = (r, digits = 2) => r.map((x) => x.toFixed(digits)).join(', ');
 
   await t.test('top view: keys turn the target as before, about 4.2 rad/s while held', async () => {
-    await tapKey('ArrowRight', 30); // the keyboard takes over from the mouse
-    await page.frames(10);
+    await inView(page, false);
+    await page.key('keyDown', 'ArrowRight'); // the keyboard takes over from the mouse, in the first frame that sees it
+    await play(0.1);
+    await page.key('keyUp', 'ArrowRight');
+    await play(0.1);
     await page.key('keyDown', 'ArrowRight');
-    await sleep(250);
+    await play(0.3);
     await page.key('keyUp', 'ArrowRight');
     await page.frames(2);
     const [down, up] = await page.eval('[window.__down, window.__up]');
-    // Per frame in game time, so a slow, busy machine reads the same.
-    const rates = (await page.eval(`window.__rates(${down}, ${up}, 2)`)).filter((r) => r !== 0);
-    assert.ok(rates.length > 0 && rates.every((r) => Math.abs(r - 4.2) < 0.05), `target turn rates (rad/s): ${rates.map((r) => r.toFixed(2)).join(', ')}`);
+    const held = await rates(down, up, 'target');
+    assert.ok(held.length >= 3 && held.every((r) => Math.abs(r - 4.2) < 0.05), `target turn rates (rad/s): ${list(held)}`);
   });
 
-  await pressV(page);
-  await page.waitFor('window.wigglefeastDebug.view().eye', 'eye view on');
-
   await t.test('eye view: a short tap turns a few degrees and holds the new heading', async () => {
-    await page.frames(10);
-    // One drawn frame with the key down: software WebGL draws about every 0.1 s, so this is a
-    // tap of about a tenth of a second however fast the test machine is.
+    await inView(page, true);
+    await play(0.2);
+    // The shortest tap: the page lets go after one frame, which no key event sent from here can time.
+    await page.eval('window.__tap = true');
     await page.key('keyDown', 'ArrowLeft');
-    await page.frames(1);
+    const end = await play(0.5);
     await page.key('keyUp', 'ArrowLeft');
-    await sleep(500);
-    const [down, up, now] = await page.eval('[window.__down, window.__up, performance.now()]');
-    const during = (await turn(down, up)) * DEG, after = (await turn(up + 50, now)) * DEG;
-    assert.ok(during < 0 && during > -10, `a tap of ${Math.round(up - down)} ms turned ${during.toFixed(1)}°`);
+    const [down, up] = await page.eval('[window.__down, window.__up]');
+    const during = (await turn(down, up)) * DEG, after = (await turn(up + 1, end)) * DEG;
+    assert.equal(up - down, 1, 'the key was down for one frame');
+    assert.ok(during < 0 && during > -10, `a tap turned ${during.toFixed(1)}°`);
     assert.ok(Math.abs(after) < 1, `no turning once released: ${after.toFixed(2)}°`);
   });
 
   await t.test('eye view: holding a key turns slowly at first, then faster, and stops on release', async () => {
+    await inView(page, true);
     await page.key('keyDown', 'ArrowRight');
-    await sleep(1200);
+    await play(1);
     await page.key('keyUp', 'ArrowRight');
-    await sleep(500);
-    const [down, up, now] = await page.eval('[window.__down, window.__up, performance.now()]');
-    // Frame by frame, so it holds however unevenly a busy machine draws.
-    const rates = (await page.eval(`window.__rates(${down}, ${up})`)).filter((r) => r !== 0);
-    const first = rates[0], last = rates[rates.length - 1];
-    const after = await turn(up + 50, now);
-    assert.ok(rates.length >= 4 && first > 0 && last > 2 * first, `turn rates (°/s) while held: ${rates.map((r) => Math.round(r * DEG)).join(', ')}`);
-    assert.ok(Math.abs(after * DEG) < 1, `stops on release: ${(after * DEG).toFixed(2)}°`);
+    const end = await play(0.5);
+    const [down, up] = await page.eval('[window.__down, window.__up]');
+    const held = await rates(down, up);
+    const first = held[0], last = held[held.length - 1];
+    const after = (await turn(up + 1, end)) * DEG;
+    assert.ok(held.length >= 4 && first > 0 && last > 2 * first, `turn rates (°/s) while held: ${held.map((r) => Math.round(r * DEG)).join(', ')}`);
+    assert.ok(Math.abs(after) < 1, `stops on release: ${after.toFixed(2)}°`);
   });
 
   await t.test('eye view: the mouse a little off the middle turns more slowly than far off', async () => {
+    await inView(page, true);
     const median = (r) => r.slice().sort((a, b) => a - b)[r.length >> 1];
-    const rateAt = async (x) => {
-      await page.mouse('mouseMoved', x, 400, 0);
-      await sleep(500);
-      const now = await page.eval('performance.now()');
-      return median(await page.eval(`window.__rates(${now - 300}, ${now})`));
-    };
+    const rateAt = async (x) => { await page.mouse('mouseMoved', x, 400, 0); return median(await steadyRates()); };
     const near = await rateAt(700), farOff = await rateAt(1100);
     assert.ok(near > 0 && near < farOff * 0.5, `60 px right ${near.toFixed(2)} rad/s, 460 px right ${farOff.toFixed(2)} rad/s`);
   });
 
   await t.test('eye view: the mouse right of the middle keeps turning right; in the middle, straight on', async () => {
-    // Per frame in game time, so a slow, busy machine reads the same.
+    await inView(page, true);
     await page.mouse('mouseMoved', 1100, 400, 0);
-    await sleep(500);
-    let now = await page.eval('performance.now()');
-    const right = await page.eval(`window.__rates(${now - 300}, ${now})`);
-    assert.ok(right.length > 0 && right.every((r) => r > 2), `turning right (rad/s): ${right.map((r) => r.toFixed(2)).join(', ')}`);
+    const right = await steadyRates();
+    assert.ok(right.length >= 3 && right.every((r) => r > 2), `turning right (rad/s): ${list(right)}`);
     await page.mouse('mouseMoved', 640, 400, 0);
-    await sleep(500);
-    now = await page.eval('performance.now()');
-    const straight = await page.eval(`window.__rates(${now - 250}, ${now})`);
-    assert.ok(straight.length > 0 && straight.every((r) => Math.abs(r) < 0.05), `straight on (rad/s): ${straight.map((r) => r.toFixed(3)).join(', ')}`);
+    const straight = await steadyRates();
+    assert.ok(straight.length >= 3 && straight.every((r) => Math.abs(r) < 0.05), `straight on (rad/s): ${list(straight, 3)}`);
   });
 
   await t.test('switching to eye view holds the heading until the mouse moves', async () => {
-    await pressV(page);
-    await page.waitFor('!window.wigglefeastDebug.view().eye', 'top view');
+    await inView(page, false);
     await page.mouse('mouseMoved', 1100, 300, 0); // top view: steer toward the pointer, far to the right
-    await sleep(200);
-    await pressV(page);
-    await page.waitFor('window.wigglefeastDebug.view().eye', 'eye view');
-    await sleep(500);
-    let now = await page.eval('performance.now()');
-    const held = await page.eval(`window.__rates(${now - 300}, ${now})`);
-    assert.ok(held.length > 0 && held.every((r) => Math.abs(r) < 0.05), `heading held (rad/s): ${held.map((r) => r.toFixed(3)).join(', ')}`);
+    await play(0.2);
+    await inView(page, true);
+    const held = await steadyRates();
+    assert.ok(held.length >= 3 && held.every((r) => Math.abs(r) < 0.05), `heading held (rad/s): ${list(held, 3)}`);
     await page.mouse('mouseMoved', 1100, 310, 0); // the mouse moves: it steers again, as a wheel
-    await sleep(500);
-    now = await page.eval('performance.now()');
-    const turning = await page.eval(`window.__rates(${now - 300}, ${now})`);
-    assert.ok(turning.length > 0 && turning.every((r) => r > 2), `turning right again (rad/s): ${turning.map((r) => r.toFixed(2)).join(', ')}`);
+    const turning = await steadyRates();
+    assert.ok(turning.length >= 3 && turning.every((r) => r > 2), `turning right again (rad/s): ${list(turning)}`);
   });
 });
