@@ -83,7 +83,9 @@ async function startTouchRun(t, width, height, coarse, mode = 'classic') {
   if (mode !== 'classic') await page.click(`#modePick button[data-v="${mode}"]`);
   await page.startRun();
   // Shielded, with every power-up running so their badges take the most space in the HUD.
-  await page.eval(`Object.assign(window.__player, { shield: 1e9 }); Object.assign(window.__player.pw, { magnet: 15, x2: 15, x5: 15, speed: 15, zoom: 15, turn: 15 })`);
+  // Not x10 as well: one picked up by chance would make a seventh badge, so none are left lying around.
+  await page.eval(`window.__game.powerups.length = 0; window.__game.powerupTarget = 0;
+    Object.assign(window.__player, { shield: 1e9 }); Object.assign(window.__player.pw, { magnet: 15, x2: 15, x5: 15, x10: 0, speed: 15, zoom: 15, turn: 15 })`);
   await page.waitFor(`document.querySelectorAll('#powerups .badge:not(.hidden)').length === 6`, 'power-up badges');
   // Boosting, so the BOOST badge next to the score takes its space too (#37).
   await page.eval('window.__player.mass = 300');

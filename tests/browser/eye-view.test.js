@@ -21,6 +21,9 @@ const pressV = (page, extra = {}) => page.send('Input.dispatchKeyEvent', { type:
 // Starts a step in a running game with the eye view on or off, whatever the step before left behind,
 // so one failure doesn't make the next steps fail too.
 async function inView(page, eye) {
+  await page.eval('window.__tap = false');
+  for (const code of ['ArrowLeft', 'ArrowRight']) await page.key('keyUp', code);
+  if (!(await page.eval(hidden('death')))) { await page.click('#again'); await page.waitFor(`${hidden('death')} && window.__player && !window.__player.dead`, 'new run'); }
   if (!(await page.eval(hidden('paused')))) { await page.press('KeyP'); await page.waitFor(hidden('paused'), 'resumed'); }
   await page.frames(2);
   if ((await view(page)).eye !== eye) { await pressV(page); await page.waitFor(`window.wigglefeastDebug.view().eye === ${eye}`, eye ? 'eye view on' : 'top view'); }
@@ -312,7 +315,7 @@ test('eye view: what it shows, mirrors and lane (#225)', async (t) => {
   });
 });
 
-// Records the player's heading after every frame of the game, and the frame at which a key went down
+// Records the player's heading after every frame of a running game, and the frame at which a key went down
 // or up. The tests below count frames and game time, never the clock: a busy machine can go without a
 // frame for longer than any fixed wait, and the game counts at most 0.1 s a frame.
 const RECORD = `(() => {
@@ -323,7 +326,7 @@ const RECORD = `(() => {
     requestAnimationFrame(f);
     const p = window.__player, dt = last === null ? 0 : Math.max(0, Math.min(0.1, (t - last) / 1000));
     last = t;
-    if (!p || p.dead) return;
+    if (!p || p.dead || !document.getElementById('paused').classList.contains('hidden')) return;
     rec.push({ angle: p.angle, target: p.targetAngle, dt, time: rec[rec.length - 1].time + dt });
     if (window.__tap && window.__up < window.__down) { window.__tap = false; window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowLeft' })); }
   };
@@ -334,11 +337,10 @@ const RECORD = `(() => {
   window.addEventListener('keyup', () => { if (window.__up <= window.__down) window.__up = rec.length; }, true);
   // Waits for that many seconds of game time (0.1 s is at least one frame); returns the next frame's number.
   window.__play = (seconds) => new Promise((resolve, reject) => {
-    const from = rec[rec.length - 1].time, start = performance.now();
+    const from = rec[rec.length - 1].time;
+    const timer = setTimeout(() => reject(new Error('the game stood still')), 30000);
     const check = () => {
-      if (rec[rec.length - 1].time - from >= seconds - 1e-9) resolve(rec.length);
-      else if (performance.now() - start > 30000) reject(new Error('the game stood still'));
-      else requestAnimationFrame(check);
+      if (rec[rec.length - 1].time - from >= seconds - 1e-9) { clearTimeout(timer); resolve(rec.length); } else requestAnimationFrame(check);
     };
     requestAnimationFrame(check);
   });
@@ -393,9 +395,10 @@ test('eye view: steering (#225)', async (t) => {
     const end = await play(0.5);
     await page.key('keyUp', 'ArrowLeft');
     const [down, up] = await page.eval('[window.__down, window.__up]');
-    const during = (await turn(down, up)) * DEG, after = (await turn(up + 1, end)) * DEG;
-    assert.equal(up - down, 1, 'the key was down for one frame');
-    assert.ok(during < 0 && during > -10, `a tap turned ${during.toFixed(1)}°`);
+    const during = await rates(down, up), after = (await turn(up, end)) * DEG;
+    assert.equal(during.length, 1, 'the key was down for one frame');
+    // A rate, so it holds at any frame rate; at most 0.1 s a frame, so at most 9°.
+    assert.ok(during[0] < 0 && during[0] > -1.5, `turn rate during the tap (rad/s): ${list(during)}`);
     assert.ok(Math.abs(after) < 1, `no turning once released: ${after.toFixed(2)}°`);
   });
 
@@ -408,7 +411,7 @@ test('eye view: steering (#225)', async (t) => {
     const [down, up] = await page.eval('[window.__down, window.__up]');
     const held = await rates(down, up);
     const first = held[0], last = held[held.length - 1];
-    const after = (await turn(up + 1, end)) * DEG;
+    const after = (await turn(up, end)) * DEG;
     assert.ok(held.length >= 4 && first > 0 && last > 2 * first, `turn rates (°/s) while held: ${held.map((r) => Math.round(r * DEG)).join(', ')}`);
     assert.ok(Math.abs(after) < 1, `stops on release: ${after.toFixed(2)}°`);
   });
