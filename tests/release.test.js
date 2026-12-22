@@ -54,6 +54,10 @@ test('check-version.sh accepts higher versions and rejects lower or reused ones'
   rejected(attempt(null), 'no bump', /did not/);
   rejected(attempt('1.5.2'), 'reused tag', /already released/);
   ok(attempt(null, 'README.md'), 'docs-only change without a bump');
+  ok(attempt(null, 'AGENTS.md'), 'other top-level Markdown without a bump');
+  git('checkout', '-q', 'pr'); git('reset', '-q', '--hard', 'main');
+  git('mv', 'main.js', 'NOTES.md'); git('commit', '-qm', 'rename');
+  rejected(check(), 'a game file renamed to Markdown', /did not/);
   fs.mkdirSync(path.join(repo, 'tools'), { recursive: true });
   ok(attempt(null, 'tools/make-icons.js'), 'tools-only change without a bump (#59)');
 });
