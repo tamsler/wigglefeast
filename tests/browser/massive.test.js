@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { launch, gameUrl, sleep } = require('../helpers/browser');
-const { measureFrames, describe, MAX_ENGINE, MAX_LOAD } = require('../helpers/frames');
+const { measureFrames, describe, fast } = require('../helpers/frames');
 
 // The game leaves its world transform (zoom × device pixel ratio) on the canvas after each frame.
 const ZOOM = `(() => document.getElementById('game').getContext('2d').getTransform().a / devicePixelRatio)()`;
@@ -63,7 +63,7 @@ test('massive worms', async (t) => {
     const m = await measureFrames(page);
     st.diagnostic(`player at 50,000 (${await page.eval('window.__player.sx.length')} segments): ${describe(m)}`);
     // Same loose smoke limits as the 150-bot check (#81).
-    assert.ok(m.engine < MAX_ENGINE && m.load < MAX_LOAD, describe(m));
+    assert.ok(fast(m), describe(m));
   });
 
   await t.test('frames stay fast with the player and a second giant at 1,000,000 mass (#204)', async (st) => {
@@ -88,7 +88,7 @@ test('massive worms', async (t) => {
     st.diagnostic(`player at 1,000,000 (${segments} segments): ${describe(m)}`);
     assert.ok(!dead && mass > 9e5, `the giant is still alive (${Math.round(mass)})`);
     assert.ok(segments < 1000, `${segments} segments`);
-    assert.ok(m.engine < MAX_ENGINE && m.load < MAX_LOAD, describe(m));
+    assert.ok(fast(m), describe(m));
     await page.eval(`window.__player.mass = 15`);
   });
 

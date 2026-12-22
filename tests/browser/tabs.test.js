@@ -213,23 +213,29 @@ test('competing Play here requests hand over the newest world (#74)', async (t) 
   assert.equal(await standby(b), true, 'B stays on standby');
 
   // The same rule within one tab, so that no two tabs' timers have to line up: when the session moves to
-  // another owner halfway through the wait, B asks that one and waits for it from the start.
+  // another owner late in the wait, B asks that one and waits for it from the start.
   await c.eval(`localStorage.setItem('wormarena.session', JSON.stringify({ id: 'frozen', at: Date.now() + 30000 }))`);
   await c.waitFor(`!document.getElementById('standby').classList.contains('hidden')`, 'C stands by');
   await b.waitFor(`JSON.parse(localStorage.getItem('wormarena.session')).id === 'frozen'`, 'B sees the frozen owner');
+  // The move is made from the 100 ms timer the wait itself runs on, so it always comes before the wait's
+  // next look at the session, even if the page is held up.
   const { asked, waited } = await b.eval(`new Promise((resolve) => {
-    const panel = document.getElementById('standby'), request = () => JSON.parse(localStorage.getItem('wormarena.handover'));
+    const panel = document.getElementById('standby'), later = window.setTimeout, start = Date.now();
     let moved = 0, asked = false;
+    window.setTimeout = (callback, ms, ...rest) => later(ms !== 100 ? callback : (...args) => {
+      const request = JSON.parse(localStorage.getItem('wormarena.handover'));
+      if (moved) asked ||= !!request && request.at >= moved;
+      else if (Date.now() - start >= 1500) {
+        moved = Date.now();
+        localStorage.setItem('wormarena.session', JSON.stringify({ id: 'frozen too', at: moved + 30000 }));
+      }
+      callback(...args);
+    }, ms, ...rest);
     new MutationObserver((_, o) => {
       if (!panel.classList.contains('hidden')) return;
-      o.disconnect(); clearInterval(poll); resolve({ asked, waited: Date.now() - moved });
+      o.disconnect(); window.setTimeout = later; resolve({ asked, waited: Date.now() - moved });
     }).observe(panel, { attributes: true });
     document.getElementById('playHere').click();
-    setTimeout(() => {
-      moved = Date.now();
-      localStorage.setItem('wormarena.session', JSON.stringify({ id: 'frozen too', at: moved + 30000 }));
-    }, 500);
-    const poll = setInterval(() => { const r = request(); if (moved && r && r.at >= moved) asked = true; }, 20);
   })`);
   assert.ok(asked, 'B asks the new owner');
   assert.ok(waited >= 1950, `B waits for the new owner from the start (${waited} ms)`);

@@ -7,8 +7,8 @@
 //
 // engine: average ms per simulation step, so that a rare but long stall counts too.
 // draw: median ms per frame for everything else, mostly drawing, which is finished by reading back a pixel.
-// load: draw in units of a fixed drawing job that is timed straight after each frame, so that it means
-//   about the same on a fast and a slow machine. job: median ms for that job.
+// job: median ms for a fixed drawing job that is timed straight after each frame. engineLoad and drawLoad
+//   are engine and draw in units of that job, so that they mean about the same on a fast and a slow machine.
 // gap: median ms between frames, only to print.
 function measureFrames(page, count = 60) {
   return page.eval(`new Promise((resolve) => {
@@ -42,15 +42,16 @@ function measureFrames(page, count = 60) {
       window.requestAnimationFrame = raf;
       delete g.update;
       const draw = median(draws), fixed = median(jobs);
-      resolve({ engine: engine / steps, draw, job: fixed, load: draw / fixed, gap: median(gaps) });
+      resolve({ engine: engine / steps, draw, job: fixed, engineLoad: engine / steps / fixed, drawLoad: draw / fixed, gap: median(gaps) });
     });
   })`);
 }
 
-// Loose smoke limits, well above what the heaviest scenes take: about 3.5 ms a step at 150 bots, and
-// a load of 10 to 15 for two giants at 1,000,000 mass.
-const MAX_ENGINE = 8, MAX_LOAD = 24;
+// Loose smoke limits, well above what the heaviest scenes take: about 1.5 times
+// the fixed job a step at 150 bots, and 10 to 15 times the job a frame for two giants at 1,000,000 mass.
+const MAX_ENGINE_LOAD = 4, MAX_DRAW_LOAD = 24;
+const fast = (m) => m.engineLoad < MAX_ENGINE_LOAD && m.drawLoad < MAX_DRAW_LOAD;
 
-const describe = (m) => `engine ${m.engine.toFixed(2)} ms a step, drawing ${m.draw.toFixed(1)} ms a frame, ${m.load.toFixed(1)} times the fixed job (${m.job.toFixed(1)} ms); a frame every ${m.gap.toFixed(1)} ms`;
+const describe = (m) => `engine ${m.engine.toFixed(2)} ms a step and drawing ${m.draw.toFixed(1)} ms a frame, ${m.engineLoad.toFixed(1)} and ${m.drawLoad.toFixed(1)} times the fixed job (${m.job.toFixed(1)} ms); a frame every ${m.gap.toFixed(1)} ms`;
 
-module.exports = { measureFrames, describe, MAX_ENGINE, MAX_LOAD };
+module.exports = { measureFrames, describe, fast };

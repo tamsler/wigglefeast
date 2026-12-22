@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { launch, gameUrl } = require('../helpers/browser');
-const { measureFrames, describe, MAX_ENGINE, MAX_LOAD } = require('../helpers/frames');
+const { measureFrames, describe, fast } = require('../helpers/frames');
 
 test('bot count', async (t) => {
   let page;
@@ -41,7 +41,7 @@ test('bot count', async (t) => {
       if (botCount === 150) await page.eval('window.__game.worms.forEach((w) => { w.pw.magnet = 16; })');
       const m = await measureFrames(page);
       st.diagnostic(`${botCount} bots${botCount === 150 ? ', all with magnets' : ''}: ${describe(m)}`);
-      assert.ok(m.engine < MAX_ENGINE && m.load < MAX_LOAD, `${botCount} bots: ${describe(m)}`);
+      assert.ok(fast(m), `${botCount} bots: ${describe(m)}`);
       await page.press('KeyP');
       await page.click('#endRun');
     }
