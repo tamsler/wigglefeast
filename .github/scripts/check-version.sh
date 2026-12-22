@@ -6,7 +6,7 @@ set -euo pipefail
 
 base="${1:-origin/main}"
 # Paths below never ship to players. tests/ and tools/ must never hold files the game loads.
-shipped=$(git diff --name-only "$base"...HEAD | grep -vE '^(README\.md|LICENSE|\.gitignore|openspec/|\.github/|\.claude/|tests/|tools/)' || true)
+shipped=$(git diff --name-only "$base"...HEAD | grep -vE '^([^/]+\.md$|LICENSE|\.gitignore|openspec/|\.github/|\.claude/|tests/|tools/)' || true)
 
 if [ -z "$shipped" ]; then
   echo "No shipped game files changed; no version bump needed."
