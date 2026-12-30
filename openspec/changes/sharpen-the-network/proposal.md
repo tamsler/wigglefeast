@@ -8,14 +8,14 @@ The first real verdict on the network is "record more": in sharp turns it is 8.8
 
 - **A close view.** The network also sees, for each direction, how near the next body or wall is in terms of the worm's own width, the food close by, and the big pieces of food.
 - **Three networks answer together** instead of one.
-- **The verdict counts only new games,** recorded after 2026-12-30 22:00 UTC. Older games are still used for training. The bar stays the same. Until there are at least 10 new games and 60 minutes, the report only counts them and doesn't show how the network does on them.
+- **The verdict counts only new games,** recorded after 2026-12-30 22:00 UTC. Older games are still used for training. The bar stays the same. They are judged in fixed steps of 10 games and 60 minutes; in between, the report only counts them and doesn't show how the network does on them.
 - **The guide explains how the network works** in plain words.
 
 Nothing the game loads changes, so there is no release.
 
 Out of scope:
 - Bots that use the network, and shipping one with the game. That follows only if the verdict is to go on.
-- Other inputs and settings that were tried and didn't help: the movement of other heads, larger networks, other training settings.
+- Other inputs and settings that were tried and added nothing on top of the close view: the movement of other heads, larger networks, other training settings.
 - Changing the bar.
 
 ## Capabilities
@@ -25,7 +25,7 @@ Out of scope:
 None.
 
 ### Modified Capabilities
-- `play-training`: adds that the verdict counts only games recorded after the network was designed, and that their results stay hidden until there are enough.
+- `play-training`: adds that the verdict counts only games recorded after the network was designed, and that they are judged in fixed steps, with their results hidden in between.
 
 ## Impact
 

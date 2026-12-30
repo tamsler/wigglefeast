@@ -15,7 +15,7 @@ See proposal.md for why. All numbers below are from the 21 games recorded before
 | + all three and half steps between the directions | 12.2 | 13.7% |
 | everything | 12.3 | 14.3% |
 
-With all three, networks of 96 and 48 numbers got the same 12.2, and other training settings 11.2 to 12.2. Differences of less than about a point are within the luck of the random start.
+Larger networks (128 and 64 numbers) helped the inputs as they are now, from 9.2 to 10.2, but added nothing on top of the close view: 96 and 48 got the same 12.2, and other sizes and training settings 11.2 to 12.2. Differences of less than about a point are within the luck of the random start.
 
 ## Goals / Non-Goals
 
@@ -47,9 +47,11 @@ Their chances for each turn and for a boost are averaged, and the answer is take
 The date is the one in the recording, taken from the clock of the device that played it.
 
 ### 4. No peeking
-With too few new runs, `judge.js` doesn't compute their result at all, so nobody can stop recording at a lucky moment or tune on them. The report shows the older games instead, under the heading "Games used to design the network (doesn't count)".
+The new runs are judged in fixed steps, oldest first. The first step is complete at 10 runs and 60 minutes, the next at 20 runs and 120 minutes, and so on. The verdict uses every run up to the last complete step. Runs after it are only counted: `judge.js` doesn't compute a result for them and doesn't train on them for the verdict, so the verdict stays the same until the next step. This way nobody can stop recording at a lucky moment. The steps follow from the recordings alone, so the tool has nothing to remember.
 
-If the verdict is "record more" with enough new games, more games may be added and the report run again. The network must not be changed because of what it shows; if it is, the date moves to that day.
+Before the first step, the report shows the older games instead, under the heading "Games used to design the network (doesn't count)".
+
+Several steps still give luck several chances, but far fewer than looking after every game. The network must not be changed because of what a step shows; if it is, the date moves to that day.
 
 ### 5. The explanation
 A section "How the network works" in the guide, for readers who know the game but not neural networks: what goes in, what the layers do, what comes out, how it learns, and what it can't know.
@@ -58,4 +60,5 @@ A section "How the network works" in the guide, for readers who know the game bu
 
 - **[The gain is partly luck of the pick]** → That is what the new games test. A lead between 9 and 12 would be no surprise.
 - **[The new games may differ, for example in settings]** → The report lists results by mode and difficulty.
+- **[A lead just above the bar may miss it at the first step]** → With 10 games the range is wide. The answer is then the next step, not a lower bar.
 - **[Another hour of play]** → It is needed for a fair answer, and it also becomes training data.

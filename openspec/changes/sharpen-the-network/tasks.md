@@ -8,7 +8,7 @@
 ## 2. The fair test
 
 - [ ] 2.1 Keep the date of each run in its examples, and split old and new runs. Verify with tests: old runs are never judged, new runs are never judged by a network trained on them, and the least runs and minutes apply to the new ones alone.
-- [ ] 2.2 Hide the results of new runs until there are enough. Verify with tests that neither the report nor the returned values hold them, and that the report says what is missing.
+- [ ] 2.2 Judge new runs in fixed steps of 10 runs and 60 minutes, oldest first, and hide everything in between. Verify with tests: neither the report nor the returned values hold results for runs after the last complete step, adding such runs leaves the verdict and its numbers the same, and the report says what is missing.
 
 ## 3. The guide and acceptance
 
@@ -19,5 +19,5 @@
 ## Workflow follow-up
 
 - Open the pull request with `Closes #245` after the one for #244 is merged, run the `pr-reviewer` agent (Sonnet 5.6), deal with its findings, and merge once the checks pass.
-- After the merge, run `/opsx:archive`.
+- After the merge, run `/opsx:archive`. Archive the change for #244 first, because this one modifies one of its requirements.
 - When there are enough new games, run the training for the verdict.
