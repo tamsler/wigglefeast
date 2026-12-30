@@ -2,6 +2,8 @@
 // with the storage, and what it costs. Run with `node --test "tests/**/*.test.js"`.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { sleep } = require('../helpers/browser');
 const { info, status, open, shortPieces, play, quit, exportTo, tempDir } = require('../helpers/recording');
 
 test('recording is off unless the player switches it on (#242)', async (t) => {
@@ -202,6 +204,8 @@ test('trouble with the storage never touches the run (#242)', async (t) => {
     await page.waitFor('window.wigglefeastDebug.recording().count === 2', 'the new run to be saved', 3000);
     await quit(page);
     await page.eval(`Response.prototype.blob = window.__blob; window.__release(new Blob(['{}'])); 0`);
+    for (let i = 0; i < 50 && !fs.readdirSync(page.downloads).length; i++) await sleep(100);
+    assert.match(fs.readdirSync(page.downloads).join(), /^wigglefeast-recordings-/, 'the export is in the test folder, not in the real Downloads');
   });
   await t.test('no storage at all', async () => {
     await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(window, 'indexedDB', { value: undefined })` });

@@ -105,6 +105,10 @@ async function launch({ width = 1280, height = 800, mobile = false, profile, web
   const tTarget = Date.now() - t0;
   const page = await attach(target.webSocketDebuggerUrl, { width, height, mobile });
   page.port = port;
+  // Without this, exports land in the real Downloads folder. A test that reads one may set its own folder.
+  page.downloads = path.join(userDataDir, 'test-downloads');
+  fs.mkdirSync(page.downloads, { recursive: true });
+  await page.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: page.downloads });
   const launched = Date.now() - t0;
   if (process.env.CHROME_TIMING || launched > 5000) {
     process.stderr.write(`[chrome] launch ${launched}ms (page target at ${tTarget}ms)\n`);
