@@ -19,7 +19,7 @@
 ## 4. The guide and acceptance
 
 - [x] 4.1 Update `tools/neural/README.md`: training as a working step, how to read the report, and the bar. Verify by following it exactly as written.
-- [ ] 4.2 Train on the real recordings there are, and put the report's numbers in the pull request.
+- [x] 4.2 Train on the real recordings there are, and put the report's numbers in the pull request.
 - [x] 4.3 Add `tests/neural.test.js` to `SECONDS` in `tests/shard.js`, and run `node --test "tests/**/*.test.js"` as the five shards at the same time. Verify that every test passes, and with `.github/scripts/check-version.sh origin/main` that no new version is needed.
 
 ## Workflow follow-up
