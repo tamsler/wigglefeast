@@ -14,7 +14,7 @@ test('every level has a full tactic table: none on easy, all on hard (#78, #177)
   assert.ok(TACTICS.every((k) => DIFFICULTY.hard.tactics[k] === 1), 'hard knows everything');
   assert.equal(DIFFICULTY.normal.tactics.coil + DIFFICULTY.normal.tactics.flank, 0, 'normal bots never coil or flank');
   const masses = [];
-  for (let i = 0; i < 6; i++) masses.push(...new Game({ botCount: 60, difficulty: 'hard' }).worms.map((w) => w.mass).filter((m) => m < CFG.GIANT_MIN_MASS)); // the giants are counted in 'starting giants' (#204)
+  for (let seed = 1; seed <= 6; seed++) masses.push(...new Game({ botCount: 60, difficulty: 'hard' }, null, { seed }).worms.map((w) => w.mass).filter((m) => m < CFG.GIANT_MIN_MASS)); // the giants are counted in 'starting giants' (#204); fixed seeds, so chance can't fail it (#246)
   const big = masses.filter((m) => m >= 400).length / masses.length;
   assert.ok(Math.abs(big - DIFFICULTY.hard.bigShare) < 0.08, `${(big * 100).toFixed(0)}% of hard bots start big`);
   assert.ok(Math.max(...masses) <= DIFFICULTY.hard.bigMax);
