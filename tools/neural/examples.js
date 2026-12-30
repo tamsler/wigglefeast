@@ -84,24 +84,29 @@ function readKept(file) {
   if (bytes.length < 33 || !sha(body).equals(bytes.subarray(0, 32))) return null; // damaged
   try { return v8.deserialize(body); } catch { return null; } // written by another version of Node
 }
-// Two commands may do this at the same time.
-function keep(file, examples) {
+// current: the names that still fit, one for each copy of this part of the run; what older code made is
+// deleted. Two commands may do this at the same time.
+function keep(file, examples, current) {
   const body = v8.serialize(examples), dir = path.dirname(file), start = `${examples.run}-${examples.part}-`;
   fs.mkdirSync(dir, { recursive: true });
-  for (const name of fs.readdirSync(dir)) if (name.startsWith(start) && name.endsWith('.bin')) fs.rmSync(path.join(dir, name), { force: true }); // from older code
+  for (const name of fs.readdirSync(dir)) {
+    if (!name.startsWith(start) || current.includes(name)) continue;
+    const old = path.join(dir, name), unfinished = !name.endsWith('.bin'); // perhaps another command's, still being written
+    if (!unfinished || Date.now() - fs.statSync(old).mtimeMs > 3600e3) fs.rmSync(old, { force: true });
+  }
   const temporary = `${file}.${process.pid}-${threadId}`;
   fs.writeFileSync(temporary, Buffer.concat([sha(body), body]));
   fs.renameSync(temporary, file);
 }
 
 let find = null;
-function work({ rec, file }) {
+function work({ rec, file, current }) {
   find = find || engines();
   const known = find(rec.engine);
   if (!known) return { reason: `made with engine ${rec.engine}, which is not in this copy or its git history` };
   let examples;
   try { examples = collect(rec, known.E); } catch (err) { return { reason: err.message }; } // the world in it isn't valid
-  if (file) { try { keep(file, examples); } catch (err) { console.error(`Could not keep the examples: ${err.message}`); } } // only costs time
+  if (file) { try { keep(file, examples, current); } catch (err) { console.error(`Could not keep the examples: ${err.message}`); } } // only costs time
   return examples;
 }
 
@@ -120,22 +125,26 @@ async function fromFiles(files, { dir = null, workers, log = () => {} } = {}) {
   }
   const parts = [...byId.values()].sort(([a], [b]) => (a.rec.run < b.rec.run ? -1 : a.rec.run > b.rec.run ? 1 : a.rec.part - b.rec.part));
   for (const copies of parts) copies.sort((a, b) => b.rec.data.length - a.rec.data.length || (a.name < b.name ? -1 : 1));
-  const used = [], results = parts.map(() => null);
+  const used = [], results = parts.map(() => null), rejected = parts.map(() => []);
   let replayed = 0;
   for (let k = 0; ; k++) { // the longest copies; then, where one can't be used, the next longest
     const open = parts.flatMap((copies, i) => (k < copies.length && (!results[i] || results[i].reason) ? [i] : []));
     if (!open.length) break;
     const file = (i) => (dir ? path.join(dir, parts[i][k].name) : null), todo = [];
-    const take = (i, e) => { if (!results[i] || !e.reason) results[i] = e; }; // the first reason is the one to report
+    const take = (i, e) => { results[i] = e; if (e.reason) rejected[i].push(e.reason); };
     for (const i of open) { const e = dir && readKept(file(i)); if (e) take(i, e); else todo.push(i); }
     todo.sort((a, b) => parts[b][k].rec.data.length - parts[a][k].rec.data.length); // the longest first, for the workers
     if (todo.length) log(`Replaying ${todo.length} recording${todo.length === 1 ? '' : 's'} ...`);
     let count = 0;
-    const made = await run(__filename, todo.map((i) => ({ rec: parts[i][k].rec, file: file(i) })), workers, () => log(`  ${++count} of ${todo.length}`));
+    const made = await run(__filename, todo.map((i) => ({ rec: parts[i][k].rec, file: file(i), current: parts[i].map((c) => c.name) })), workers, () => log(`  ${++count} of ${todo.length}`));
     todo.forEach((i, m) => take(i, made[m]));
     replayed += todo.length;
   }
-  results.forEach((e, i) => { const { run: id, part } = parts[i][0].rec; if (e.reason) left.push({ what: `run ${id} part ${part}`, reason: e.reason }); else used.push(e); });
+  results.forEach((e, i) => {
+    const { run: id, part } = parts[i][0].rec;
+    if (!e.reason) used.push(e);
+    for (const reason of rejected[i]) left.push({ what: `run ${id} part ${part}`, reason: e.reason ? reason : `${reason}; a shorter copy is used instead` });
+  });
   return { used, left, replayed };
 }
 

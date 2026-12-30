@@ -139,6 +139,14 @@ test('examples are taken ten times a second, with the turn that follows (#244)',
   assert.equal(e.x.length, e.n * INPUTS);
 });
 
+test('more than half a turn within the time still goes the way it went (#244)', () => {
+  const g = new E.Game({ botCount: 5, difficulty: 'easy', mode: 'classic' }, null, { seed: 5 });
+  Object.assign(g.spawnPlayer('You', 0).pw, { turn: 20 }); // the power-up for tight turns
+  const e = collect(record({ seconds: 3, snapshot: g, spawn: null, input: (i) => ({ eye: false, boost: false, targetAngle: g.player.angle + i * 0.115 }) }), E);
+  assert.ok(e.turn.some((v) => v > Math.PI), `at most ${Math.max(...e.turn)}`);
+  assert.ok(e.turn.every((v) => v > 0), 'always to the same side');
+});
+
 test('the bot to compare with is always the same Hard bot (#244)', () => {
   const world = JSON.parse(JSON.stringify(new E.Game({ botCount: 40, difficulty: 'easy', mode: 'classic' }, null, { seed: 9 })));
   const load = (difficulty) => new E.Game(null, { ...world, settings: { ...world.settings, difficulty } }, { seed: 3 });
@@ -182,8 +190,19 @@ test('recordings that can not be used are left out, with the reason (#244)', asy
   const both = await fromFiles([write(dir, 'd.json', begun), files[1]], { workers: 0 });
   assert.equal(both.used[0].n, used[0].n, 'the longer one counts');
   const broken = { ...record({ seconds: 6, input: top, ids: id('good') }), checks: [[360, 1]] };
-  const third = await fromFiles([write(dir, 'e.json', broken), files[1]], { workers: 0 });
+  const copies = [write(dir, 'e.json', broken), files[1]], kept = path.join(dir, 'kept');
+  const third = await fromFiles(copies, { workers: 0, dir: kept });
   assert.equal(third.used[0].n, used[0].n, 'unless it can not be used and a shorter one can');
+  assert.match(third.left.find((l) => l.what === 'run good part 1').reason, /differs.*shorter copy is used/, 'and the report says so');
+  assert.equal(third.replayed, 4);
+  const crashed = path.join(kept, 'good-1-abc.bin.1-0'), busy = path.join(kept, 'good-1-abc.bin.2-0');
+  for (const f of [crashed, busy]) fs.writeFileSync(f, '');
+  fs.utimesSync(crashed, 1, 1);
+  const again = await fromFiles(copies, { workers: 0, dir: kept });
+  assert.deepEqual([again.replayed, again.left], [0, third.left], 'every copy is remembered, also those that can not be used');
+  fs.rmSync(path.join(kept, fs.readdirSync(kept).find((f) => f.startsWith('good-1-') && f.endsWith('.bin'))));
+  assert.equal((await fromFiles(copies, { workers: 0, dir: kept })).replayed, 1);
+  assert.deepEqual([fs.existsSync(crashed), fs.existsSync(busy)], [false, true], 'only an old unfinished file is deleted');
 });
 
 test('prepared examples are kept, and made again when they no longer fit (#244)', async (t) => {
@@ -325,6 +344,15 @@ test('the range comes from drawing whole runs anew (#244)', () => {
   assert.equal(mixed.value, 21);
   assert.ok(mixed.lo < 17 && mixed.lo >= 6 && mixed.hi > 25 && mixed.hi <= 36, JSON.stringify(mixed));
   assert.deepEqual(same, { value: 6, lo: 6, hi: 6 });
+});
+
+test('every test averages three networks with different starts (#244)', () => {
+  const d = judging.gather(madeUp({ runs: 3, each: 60, rule: true })), job = { d, runs: [0, 1], passes: 3 };
+  const nets = [1, 1001, 2001].map((seed) => judging.work({ ...job, seed }).net), { list, loss } = judging.work({ ...job, seed: 1, test: [2] });
+  list.forEach((i, k) => {
+    const x = d.x.subarray(i * INPUTS, (i + 1) * INPUTS), each = nets.map((net) => -Math.log(network.answer(net, x).turns[network.classOf(d.turn[i])]));
+    assert.ok(Math.abs((each[0] + each[1] + each[2]) / 3 - loss[k]) < 1e-9, `example ${i}: ${each} and ${loss[k]}`);
+  });
 });
 
 test('the network and the bot are scored by the same rule (#244)', () => {

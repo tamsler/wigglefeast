@@ -55,7 +55,7 @@ Two hidden layers (48 and 32), trained with Adam, in plain JavaScript with its o
 `Math.exp` and the like can differ in the last digit between versions of Node, so "repeatable" is promised for one version of Node only. The game will later only *run* a network, with `Exact`.
 
 ### 4. Judging it
-Runs are split into five groups. Each group is predicted by a network trained on the other four, so every run is tested once and none is tested by a network that saw it. How long to train is chosen by holding back a quarter of the training runs, never by looking at the tested ones. For every test, three networks with different random starts are trained and their scores averaged: with one, the lower end of the range on the three real games moved by more than a point with the start. The final network is then trained on all runs.
+Runs are split into five groups. Each group is predicted by a network trained on the other four, so every run is tested once and none is tested by a network that saw it. How long to train is chosen by holding back a quarter of the training runs, never by looking at the tested ones. For every test, three networks with different random starts are trained and their scores averaged. That dampens the luck of the start but doesn't remove it: on the three real games, the lower end of the range for sharp turns still moved by more than a point from seed to seed. A result close to the bar is therefore no clear result, whichever side it falls on. The final network is then trained on all runs.
 
 The bar is fixed here, before there are results. The range is the 90% range from resampling whole runs:
 

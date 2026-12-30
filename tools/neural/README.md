@@ -123,7 +123,7 @@ Choices worth knowing:
 - **Not what you are doing.** The network isn't told your current steering, turning or boosting. It would learn to go on as before, which predicts well and plays badly.
 - **As the camera shows it.** The game's camera trails the worm a little, so you see less of what lies ahead than of what lies behind. The examples follow the same camera.
 - **Whole runs are held back.** Neighbouring moments are nearly identical, so holding back single moments would make a network that only memorises look good. The runs are split into five groups, and each group is predicted by a network that never saw it. The network that is saved has learned from all of them.
-- **Three networks for every test,** with different random starts. Their scores are averaged, so that luck matters less.
+- **Three networks for every test,** with different random starts. Their scores are averaged, so that luck matters less. It still matters a little: a result close to the bar could fall on the other side with another start.
 - **Every example is used twice,** once mirrored.
 - **Eye view is left out for now.** There the target heading is always just beside the current one, and you see something else.
 - **The same recordings give the same network,** with the same version of Node.
