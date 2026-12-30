@@ -85,7 +85,7 @@ Storage keys: `wormarena.world`, `wormarena.profile`, `wormarena.settings`, `wor
 - `audio.js`: sound effects and music, generated with Web Audio.
 - `index.html`, `style.css`: page and UI.
 - `manifest.webmanifest`, `sw.js`, `icons/`: installable app + offline support and release versioning.
-- `tools/`: `balance.js` (headless balance report), `coil.js` (measures how bots escape a coil), `make-icons.js` (draws the app icons) and `neural/` (checks recordings, and the [guide](tools/neural/README.md) to training bots on them). Not shipped with the game.
+- `tools/`: `balance.js` (headless balance report), `coil.js` (measures how bots escape a coil), `make-icons.js` (draws the app icons) and `neural/` (checks recordings and trains a network on them; see its [guide](tools/neural/README.md)). Not shipped with the game.
 - `tests/`: engine and browser tests (see Tests).
 - `openspec/`: specs and change plans (see Planning).
 
@@ -115,7 +115,7 @@ No dependencies: Node 22+ and Google Chrome (set `CHROME_PATH` if it isn't in th
 
 CI splits the files into five parallel shards balanced by duration: `node tests/shard.js 2/5` runs shard 2 locally. Every file runs in exactly one shard, and a new file needs no setup. Add a slow one to `SECONDS` in `tests/shard.js` to keep the shards even.
 
-- The engine tests run headlessly. `tests/simulation.test.js` runs whole worlds on every difficulty and at 150 bots. `tests/engine.test.js` covers save round trips and save validation, growth and shedding, food and power-ups. `tests/bots.test.js` tests each bot tactic in a hand-built scene, `tests/habits.test.js` learning the player's habits, and `tests/coil.test.js` coil escape. `tests/exact.test.js` checks the engine's own maths and `tests/recorder.test.js` recordings and their replay. Shared helpers are in `tests/helpers/engine.js`.
+- The engine tests run headlessly. `tests/simulation.test.js` runs whole worlds on every difficulty and at 150 bots. `tests/engine.test.js` covers save round trips and save validation, growth and shedding, food and power-ups. `tests/bots.test.js` tests each bot tactic in a hand-built scene, `tests/habits.test.js` learning the player's habits, and `tests/coil.test.js` coil escape. `tests/exact.test.js` checks the engine's own maths and `tests/recorder.test.js` recordings and their replay. `tests/neural.test.js` covers training on recordings. Shared helpers are in `tests/helpers/engine.js`.
 - `tests/browser/` drives headless Chrome through the DevTools protocol:
   - imports and stored-data safety, and one window at a time
   - real keyboard, mouse and touch input, and boosting

@@ -6,7 +6,7 @@ The goal: record your own games, train a small neural network on them, and let s
 |---|---|
 | 1. Record your games | **Works** (#242) |
 | 2. Check the recordings | **Works** (#242) |
-| 3. Train a network on them | Planned |
+| 3. Train a network on them | **Works** (#244) |
 | 4. Bots that use the network | Planned |
 | 5. Self-play: let the network improve by playing | Idea, optional |
 
@@ -63,45 +63,76 @@ recordings/wigglefeast-recordings-2026-12-30.json.gz: 2 recordings
 
 Any change to `engine.js` can change how worlds play out, so a recording only replays with the engine that made it. The tool finds that version in git by itself; old recordings stay usable.
 
-## 3. Train a network (planned)
+## 3. Train a network
 
-**From recordings to examples.** A script replays each run and, several times a second, notes two things: what was around your worm, and what you did. `replay()` in `recorder.js` already offers the hook for it:
-
-```js
-// a script in tools/neural/
-const { readFile, engines, replay } = require('./replay.js');
-const find = engines();
-for (const recording of readFile(process.argv[2])) {
-  replay(recording, find(recording.engine).E, (game, input) => {
-    // game: the world just before this step, with you as game.player
-    // input: { targetAngle, boost, zoom, eye, steering, h }
-  });
-}
+```sh
+node tools/neural/train.js recordings/*
 ```
 
-Because whole runs are recorded, we can change what the network gets to see and train again, without you playing again.
+This replays your recordings, trains a small network on them, and tells you whether it can predict you. The network and the report go into `networks/`, which git ignores, like `recordings/`: they say how you play.
 
-**What it sees** (first guess):
-- for a number of directions around the head: how far to the next body or wall
-- the nearest heads: position, heading, speed, and bigger or smaller
-- where food and remains are
-- its own size, speed and power-ups
+The first time takes a while, because every run is replayed: about two minutes for 18 minutes of play with 150 bots. The prepared examples are kept in `networks/examples/`, so after that only new recordings are replayed. Training itself takes seconds. Overlapping exports are fine: each recording is used once.
 
-All of it relative to the worm's own heading, and only what you could see on screen. Bots must not get information a player doesn't have.
+### Reading the report
 
-**What it answers:** which direction to go, out of a number of directions, and whether to boost.
+From three real games:
 
-**Things to get right:**
-- **Test on runs it has never seen.** Hold back whole runs, with all their parts. Neighbouring moments are nearly identical, so holding back single moments would make a network that only memorises look good.
-- **Beat something simple.** Compare with "keep going straight" and with what today's bots would do in the same spot. If the network doesn't clearly predict you better than both, stop there or record more.
-- **Rare moments matter most.** Most of the time you go straight ahead; the escapes are few. They need more weight in training.
-- **Top view and eye view steer differently.** In eye view the target heading is always just beside the current one, so the two may have to be treated apart.
+```
+Recordings: 3 used, 0 left out
+Data: 3 runs, 17:48 of play, 10682 examples
 
-**Tools.** The network is small, so plain JavaScript may be enough for training too. Libraries we considered:
+On runs it has never seen:
+  Heading in 0.5 s: loss 2.216, frequencies 2.456: 9.8% lower (range 8.5 to 11.8)
+  Sharp turns: right side  68%, Hard bot  61%, of 2618: 6.8 points better (range 5.2 to 9.1)
+  Boost: right 39%, always the usual answer 22%
+...
+Verdict: RECORD MORE (too little to judge yet: it takes at least 10 runs and 60 minutes)
+```
+
+- **Heading:** how well it predicts where you will be heading half a second later. The loss is lower when it gave a higher chance to what you really did. It is compared with simply knowing how often you make each kind of turn.
+- **Sharp turns:** how often it picks the side you turned to, out of all turns of more than about 30 degrees within half a second. A coin flip gets 50%. The Hard bot is what today's bots would have done in your place.
+- **Range:** the result if you had happened to play other runs: it holds 90% of the values when whole runs are drawn anew. With only a few runs it looks narrower than it should.
+- **Boost:** for information; it doesn't count for the verdict.
+- **By game, by mass, trained on fewer runs:** also for information. If the result still gets better from half of the runs to all of them, more recordings are worth it.
+
+### The verdict
+
+The bar was set before there were results:
+
+| | Go on, if both | Stop, if either |
+|---|---|---|
+| Heading: how much lower the loss is | whole range above 2% | whole range below 2% |
+| Sharp turns: points better than a Hard bot | whole range above 5, and 10 or more on average | whole range below 5 |
+
+Anything else means **record more**, and so do fewer than 10 runs or less than 60 minutes. "Go on" means that building bots with it is worth trying, not that they will be good or fun.
+
+### How it works
+
+| File | |
+|---|---|
+| `see.js` | What a player sees, as 196 numbers: for 32 directions around the head, how near the next body or wall is, the food, and the nearest bigger and smaller heads and the way they face; plus the worm's own mass, shield, speed power-up and distance to the wall |
+| `examples.js` | Replays recordings and takes ten examples per second |
+| `network.js` | The network, 196 inputs, then 48, 32 and 16 numbers, and its training |
+| `judge.js` | Tests it on unseen runs and gives the verdict |
+| `train.js` | The command and the report |
+| `pool.js`, `random.js` | Several processor cores at once, and repeatable random numbers |
+
+Choices worth knowing:
+
+- **Only what you could see.** Nothing outside your window counts. Bots must not get information a player doesn't have.
+- **Not what you are doing.** The network isn't told your current steering, turning or boosting. It would learn to go on as before, which predicts well and plays badly.
+- **As the camera shows it.** The game's camera trails the worm a little, so you see less of what lies ahead than of what lies behind. The examples follow the same camera.
+- **Whole runs are held back.** Neighbouring moments are nearly identical, so holding back single moments would make a network that only memorises look good. The runs are split into five groups, and each group is predicted by a network that never saw it. The network that is saved has learned from all of them.
+- **Three networks for every test,** with different random starts. Their scores are averaged, so that luck matters less. It still matters a little: a result close to the bar could fall on the other side with another start.
+- **Every example is used twice,** once mirrored.
+- **Eye view is left out for now.** There the target heading is always just beside the current one, and you see something else.
+- **The same recordings give the same network,** with the same version of Node.
+
+It is plain JavaScript, because training takes only seconds. Libraries we considered:
 
 | Library | Verdict |
 |---|---|
-| TensorFlow.js | First choice if plain JavaScript gets too slow or too limited; only in the training script |
+| TensorFlow.js | First choice if plain JavaScript gets too slow or too limited; only for training |
 | Brain.js | Simple, but little control over how it trains |
 | ml5.js | A friendly layer over TensorFlow.js for interactive sketches; adds little here |
 | ONNX Runtime Web | Runs models trained elsewhere, for example with PyTorch; too much for a network this small |
