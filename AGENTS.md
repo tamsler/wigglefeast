@@ -13,7 +13,7 @@ Single-player snake-style browser game in plain HTML, CSS and JavaScript, with n
 - The game must keep working when `index.html` is opened from disk (`file://`).
 - Saved data must stay compatible: `tests/fixtures/save-v1.json` must keep loading. Keep the `wormarena.` storage keys and the app ids `wigglefeast` and `worm-arena`.
 - Escape anything from saves, imports or `localStorage` before it reaches `innerHTML`. Every github.io page of this account shares one origin.
-- A world replays exactly from its seed. In world code in `engine.js`, use the world's `rng`, not `Math.random`.
+- A world replays exactly from its seed. In world code in `engine.js`, use the world's `rng`, not `Math.random`, and the maths in `Exact`, not `Math.sin`, `Math.pow`, `**` and the like: their last digit differs between browsers and Node.
 - A new file the game loads goes into `FILES` in `sw.js`, or offline play breaks.
 
 ## Workflow

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { Game, CFG, SKINS, angleDiff, SAVE_APP_IDS, DIFFICULTIES, difficultyOf, MODES, modeOf, MIN_BOTS, MAX_BOTS, validateSnapshot, TAU, freshHabits, validHabits, knowsTactic } = window.WormEngine;
+  const { Game, CFG, SKINS, angleDiff, SAVE_APP_IDS, DIFFICULTIES, difficultyOf, MODES, modeOf, MIN_BOTS, MAX_BOTS, validateSnapshot, TAU, freshHabits, validHabits, knowsTactic, BOT_NAMES } = window.WormEngine;
   const $ = (id) => document.getElementById(id);
 
   const canvas = $('game');
@@ -43,6 +43,7 @@
   let mode = 'menu'; // menu | playing | dead | paused | standby (another window is active, #45)
   let settingsFrom = null; // 'menu' or 'paused' while the Settings screen (#13) is open over it
   let deathTimer = 0;
+  let recorder = null; // records the player's runs (#242), set below
   // Before every write: still ours? If another window took over, stop and stand by.
   function isActive() {
     if (!active) return false;
@@ -60,7 +61,7 @@
   const unit = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1; // a volume level
   function loadSettings() {
     Object.assign(settings, { name: '', skin: 0, botCount: 30, difficulty: 'normal', mode: 'classic', theme: 'auto', sound: true, music: true,
-      quality: 'high', botNames: true, volume: 1, sfxVolume: 1, musicVolume: 1 });
+      quality: 'high', botNames: true, volume: 1, sfxVolume: 1, musicVolume: 1, record: false });
     const s = store.get('settings', null);
     if (s && typeof s === 'object') {
       if (typeof s.name === 'string') settings.name = s.name.slice(0, 16);
@@ -77,6 +78,7 @@
       if (unit(s.volume)) settings.volume = s.volume;
       if (unit(s.sfxVolume)) settings.sfxVolume = s.sfxVolume;
       if (unit(s.musicVolume)) settings.musicVolume = s.musicVolume;
+      if (typeof s.record === 'boolean') settings.record = s.record; // #242
     }
     window.WormAudio.setSound(settings.sound);
     window.WormAudio.setMusic(settings.music);
@@ -349,6 +351,49 @@
   const habits = loadHabits();
 
   // ---------------------------------------------------------------------------
+  // Recording the player's runs (#242), only while Settings says so. recorder.js has the format and
+  // the storage; this decides when a recording starts and ends. RECORD_KEY names the run being
+  // recorded, so that the same run can go on as a further part after a reload or in another window.
+  const RECORD_KEY = 'wormarena.recording';
+  let syncRecordings = null; // set once the Settings screen exists
+  recorder = window.WormRecorder.create(() => { if (syncRecordings) syncRecordings(); });
+  recorder.refresh();
+  // The typed name stays out of recordings. A bot's name is kept: new bots avoid names in use, so it
+  // changes the world, and it says nothing about the player.
+  const recordedName = (name) => (BOT_NAMES.includes(name) ? name : 'You');
+  // Starts a recording of the run that is about to begin (spawn: { name, skin }) or that goes on
+  // (spawn: null, the player is in the world). The live world is loaded again from its own snapshot, so
+  // that it and the recording start from exactly the same state. Returns false if it isn't recorded.
+  function startRecording(run, part, spawn) {
+    if (!settings.record || !recorder.ready() || !isActive()) return false;
+    const world = JSON.parse(JSON.stringify(game)), before = { ...habits };
+    try { newGame(world); } catch (err) { console.warn('Could not record this run:', err); return false; }
+    if (spawn) game.spawnPlayer(spawn.name, spawn.skin);
+    for (const w of world.worms) if (w.isPlayer) w.name = recordedName(w.name);
+    recorder.begin({ run, part, seed: game.seed, habits: before, spawn: spawn && { name: recordedName(spawn.name), skin: spawn.skin }, world }, game);
+    writeKey(RECORD_KEY, { run, part, id: game.player.id, born: game.player.born });
+    return true;
+  }
+  // The recorded run is over, or the player no longer wants it recorded: nothing may go on with it.
+  function endRecording(end) {
+    recorder.finish(end, game);
+    if (active) removeKey(RECORD_KEY);
+  }
+  // Goes on recording a run restored from a save, if it was being recorded.
+  function resumeRecording() {
+    const r = readKey(RECORD_KEY), p = game.player;
+    if (!r || !window.WormRecorder.validRun(r.run) || !Number.isInteger(r.part) || r.part < 1 || r.part >= 1e6 || r.id !== p.id || r.born !== p.born) return;
+    startRecording(r.run, r.part + 1, null);
+  }
+  function stepWorld(h) {
+    const p = game.player;
+    if (!recorder.live || !p) { game.update(h); return; }
+    recorder.before({ h, targetAngle: p.targetAngle, zoom: cam.z, boost: p.wantBoost, eye: eyeOn, steering: !input.useMouse ? 'keys' : input.touch ? 'touch' : 'mouse' }, [W, H]);
+    game.update(h);
+    recorder.after(game);
+  }
+
+  // ---------------------------------------------------------------------------
   // World persistence: autosave every 10s, when the tab is hidden, and on close.
   // The habits are saved with the world.
   const WORLD_KEY = 'wormarena.world';
@@ -429,6 +474,7 @@
     $('standby').classList.add('hidden');
     profile = loadProfile();
     checkAchievements(); // silently, as on load (#14)
+    recorder.refresh(); // the other window may have recorded or deleted (#242)
     Object.assign(habits, loadHabits()); // the other window saved what its bots learned
     loadSettings(); // the other window may have changed name, skin or world settings
     $('name').value = settings.name;
@@ -440,6 +486,7 @@
   }
   function goStandby() {
     active = false;
+    if (recorder && recorder.live) recorder.finish('stopped', game); // the other window may go on with the run (#242)
     mode = 'standby';
     clearTimeout(deathTimer);
     for (const id of ['menu', 'death', 'hud', 'paused', 'statsScreen', 'settingsScreen']) $(id).classList.add('hidden');
@@ -1224,6 +1271,7 @@
   let spectate = null;
 
   function newGame(snapshot) {
+    if (recorder && recorder.live) recorder.finish('stopped', game); // a recording belongs to one world (#242)
     game = snapshot ? new Game(null, snapshot, { habits }) : new Game({ botCount: settings.botCount, difficulty: settings.difficulty, mode: settings.mode }, null, { habits });
     learningSeen.clear(); // learning cues belong to the old world's bots
     game.on('death', onDeath);
@@ -1240,6 +1288,7 @@
       feed(`You ate ${victim.name}! (+${Math.round(victim.mass * 0.8)})`, 'good');
       sound.play('kill');
     } else if (victim.isPlayer) {
+      endRecording(cause === 'time' ? 'time' : 'died'); // a quit has ended it already (#242)
       if (cause !== 'quit' && cause !== 'time') sound.play('death'); // running out the clock is not a death (#12)
       // Another window took over in the meantime: its last save wins, so this run isn't kept (#45).
       if (!isActive()) return;
@@ -1275,6 +1324,7 @@
     if (worm === game.player) sound.play('eat', { size: Math.min(1, Math.max(0, (r - 3) / 17)) });
   }
 
+  const newRunId = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
   function startPlaying() {
     if (mode === 'playing') return; // a second trigger (key + click) must not spawn a second player (#184)
     liveRun = freshRun();
@@ -1285,7 +1335,12 @@
     activeTheme = resolveTheme();
     // Timed and Survival always start in a fresh, even world (#12); Classic reuses its own.
     if (!game || game.settings.botCount !== settings.botCount || game.settings.difficulty !== settings.difficulty || game.settings.mode !== settings.mode || settings.mode !== 'classic') newGame();
-    const p = game.spawnPlayer(settings.name || 'You', settings.skin);
+    const spawn = { name: settings.name || 'You', skin: settings.skin };
+    if (!startRecording(newRunId(), 1, spawn)) { // #242
+      game.spawnPlayer(spawn.name, spawn.skin);
+      if (active) removeKey(RECORD_KEY); // whatever was recorded last, it wasn't this run
+    }
+    const p = game.player;
     cam.x = p.x; cam.y = p.y;
     input.keyAngle = p.angle;
     mode = 'playing';
@@ -1339,16 +1394,19 @@
   }
 
   function endRun() {
-    if (game.player) game.kill(game.player, null, 'quit');
-    else showMenu();
+    if (game.player) {
+      endRecording('quit'); // before the worm turns into food (#242)
+      game.kill(game.player, null, 'quit');
+    } else showMenu();
   }
 
   // Load a saved world. If the player was alive, drop straight back into the run, paused.
   function restoreWorld(snapshot) {
     try { newGame(snapshot); } catch (err) { console.warn('Could not restore saved world:', err); return false; }
+    if (!game.player) { showMenu(); return true; }
+    game.player.shield = Math.max(game.player.shield, 2); // a moment to get your bearings after resuming
+    resumeRecording(); // #242: may load the world once more
     const p = game.player;
-    if (!p) { showMenu(); return true; }
-    p.shield = Math.max(p.shield, 2); // a moment to get your bearings after resuming
     cam.x = p.x; cam.y = p.y; cam.z = targetZoom(p);
     input.keyAngle = p.angle;
     $('menu').classList.add('hidden');
@@ -1425,10 +1483,12 @@
   function exportSave() {
     saveWorld();
     const data = { app: 'wigglefeast', kind: 'save', v: 1, exportedAt: new Date().toISOString(), profile, world: JSON.parse(JSON.stringify(game)) };
-    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `wigglefeast-save-${new Date().toISOString().slice(0, 10)}.json`);
+  }
+  function download(blob, name) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `wigglefeast-save-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1448,6 +1508,7 @@
       if (newProfile && data.world) { try { validateSnapshot(data.world); worldOk = true; } catch (err) { console.warn(err.message); } }
       if (!newProfile || !worldOk) { alert('That file is not a valid Wigglefeast save. Nothing was changed.'); return; }
       if (!confirm('Replace your current stats and world with this save?') || !isActive()) return;
+      endRecording('stopped'); // an imported run is not the one being recorded (#242)
       if (!restoreWorld(data.world)) { alert('That save could not be loaded. Nothing was changed.'); return; }
       profile = newProfile;
       checkAchievements(null, { merge: false }); // whatever its stats prove (#14)
@@ -1631,6 +1692,7 @@
   syncSettingsScreen = () => {
     for (const b of document.querySelectorAll('#qualityPick button')) { const on = b.dataset.v === settings.quality; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     for (const b of document.querySelectorAll('#namesPick button')) { const on = (b.dataset.v === 'on') === settings.botNames; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+    for (const b of document.querySelectorAll('#recordPick button')) { const on = (b.dataset.v === 'on') === settings.record; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
     for (const [id, valId, key] of VOLUME_SLIDERS) {
       const pct = Math.round(settings[key] * 100);
       $(id).value = pct;
@@ -1644,6 +1706,7 @@
     $(mode === 'menu' ? 'menu' : 'paused').classList.add('hidden');
     $('showTips').textContent = '\u{1F4A1} Show tips again';
     syncSettingsScreen();
+    recorder.refresh();
     $('settingsScreen').classList.remove('hidden');
   }
   function closeSettings() {
@@ -1668,6 +1731,48 @@
     settings.botNames = b.dataset.v === 'on';
     saveSettings();
     syncSettingsScreen();
+  });
+  // Recordings (#242): how many there are, and exporting or deleting all of them.
+  const fmtSize = (b) => (b < 1e5 ? `${Math.max(1, Math.round(b / 1e3))} KB` : `${(b / 1e6).toFixed(1)} MB`);
+  let exporting = false, recordNote = '';
+  syncRecordings = () => {
+    const { available, full, failed, count, bytes } = recorder.info;
+    $('recordStatus').textContent = !available ? 'Recording is not available in this browser.'
+      : (count ? `${count.toLocaleString()} recording${count === 1 ? '' : 's'}, ${fmtSize(bytes)}.` : 'No recordings yet.') +
+        (full ? ' Storage for recordings is full: export and delete them to record more.' : failed ? ' The last recording could not be saved.' : '') + recordNote;
+    for (const id of ['exportRecordings', 'deleteRecordings']) $(id).disabled = !available || !count || exporting;
+  };
+  syncRecordings();
+  for (const b of document.querySelectorAll('#recordPick button')) b.addEventListener('click', () => {
+    settings.record = b.dataset.v === 'on';
+    if (!settings.record) endRecording('stopped');
+    saveSettings();
+    syncSettingsScreen();
+  });
+  $('exportRecordings').addEventListener('click', async () => {
+    exporting = true;
+    recordNote = ' Preparing the file…';
+    syncRecordings();
+    try {
+      const { blob, ext, skipped } = await recorder.export();
+      download(blob, `wigglefeast-recordings-${new Date().toISOString().slice(0, 10)}.${ext}`);
+      recordNote = skipped ? ` ${skipped} could not be read and ${skipped === 1 ? 'is' : 'are'} not in the file.` : '';
+    } catch (err) {
+      console.warn('Could not export the recordings:', err);
+      recordNote = ' The recordings could not be exported.';
+    }
+    exporting = false;
+    syncRecordings();
+  });
+  $('deleteRecordings').addEventListener('click', () => {
+    if (!confirm('Delete all recordings of your games? This cannot be undone.') || !isActive()) return;
+    removeKey(RECORD_KEY); // a run being recorded is not recorded any further
+    recordNote = '';
+    recorder.clear().catch((err) => {
+      console.warn('Could not delete the recordings:', err);
+      recordNote = ' The recordings could not be deleted.';
+      syncRecordings();
+    });
   });
   // Volume: the audio follows the slider as it moves; the level is saved when it is let go.
   for (const [id, valId, key] of VOLUME_SLIDERS) {
@@ -1699,7 +1804,7 @@
 
   // ---------------------------------------------------------------------------
   // Input
-  const input = { mx: W / 2 + 100, my: H / 2, mouseBoost: false, keyBoost: false, touchBoost: false, buttonBoost: false, left: false, right: false, useMouse: true, keyAngle: 0, steerId: null };
+  const input = { mx: W / 2 + 100, my: H / 2, mouseBoost: false, keyBoost: false, touchBoost: false, buttonBoost: false, left: false, right: false, useMouse: true, touch: false, keyAngle: 0, steerId: null }; // touch: steering by finger, also after it lifts
   // Active pointers by id. Touch: the first finger steers and any second finger boosts;
   // if the steering finger lifts, a remaining finger takes over steering (#20).
   const pointers = new Map();
@@ -1707,7 +1812,7 @@
   function steerWith(id) {
     const p = pointers.get(id);
     input.steerId = id;
-    input.mx = p.x; input.my = p.y; input.useMouse = true;
+    input.mx = p.x; input.my = p.y; input.useMouse = true; input.touch = true;
   }
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -1717,7 +1822,7 @@
     if (e.pointerType !== 'touch') { try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ } }
     if (e.pointerType === 'mouse') {
       if (e.button === 0) input.mouseBoost = true; // only the main button boosts (#30)
-      input.mx = e.clientX; input.my = e.clientY; input.useMouse = true;
+      input.mx = e.clientX; input.my = e.clientY; input.useMouse = true; input.touch = e.pointerType !== 'mouse';
     } else {
       if (input.steerId === null || !pointers.has(input.steerId)) steerWith(e.pointerId);
       input.touchBoost = touchIds().length >= 2;
@@ -1727,7 +1832,7 @@
     const p = pointers.get(e.pointerId);
     if (p) { p.x = e.clientX; p.y = e.clientY; }
     if (e.pointerType === 'mouse' || e.pointerId === input.steerId) {
-      input.mx = e.clientX; input.my = e.clientY; input.useMouse = true;
+      input.mx = e.clientX; input.my = e.clientY; input.useMouse = true; input.touch = e.pointerType !== 'mouse';
     }
     // Pressing or releasing a second mouse button only fires pointermove (#30).
     if (e.pointerType === 'mouse' && pointers.has(e.pointerId)) input.mouseBoost = (e.buttons & 1) !== 0;
@@ -1973,6 +2078,8 @@
     floorTile: () => ({ w: FLOOR_W, h: FLOOR_H, s: FLOOR_S }), // #163
     foodDrawn: () => foodDrawn,
     settings: () => ({ ...settings }), // #13
+    recording: () => ({ live: recorder.live, ...recorder.info }), // #242
+    recordingsIdle: () => recorder.idle(),
     gfx: () => ({ quality: settings.quality, low: lowGfx, dpr: DPR, canvas: [canvas.width, canvas.height], halos: foodHalos, dots: foodDots, highlights: highlightStrokes, ridges: ridgeStrokes }),
     namesDrawn: () => namesDrawn.map((n) => ({ ...n })),
     previewFrames: () => previewFrames,
@@ -2630,7 +2737,7 @@
       applyInput(dt);
       const steps = Math.max(1, Math.ceil(dt / (1 / 60) - 0.01));
       const h = dt / steps;
-      for (let i = 0; i < steps; i++) game.update(h);
+      for (let i = 0; i < steps; i++) stepWorld(h);
       updateCamera(dt);
     }
     syncView();

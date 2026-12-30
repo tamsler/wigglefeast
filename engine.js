@@ -1,6 +1,84 @@
 /* Wigglefeast — game simulation. No DOM access here so it can run headless. */
-(function (root) {
+(function engine(root) {
   'use strict';
+
+  // Maths that gives the same answer everywhere (#242). JavaScript leaves the last digit of sin, cos,
+  // atan2, exp, log, pow and hypot to each engine, and Chrome and Node do differ; one digit is
+  // enough for two worlds to drift apart within seconds. These use only + - * / and Math.sqrt, floor and
+  // abs, which every engine must compute exactly. World code must use these, never the Math versions or
+  // the ** operator; a test checks it. The algorithms and constants are from fdlibm:
+  //   Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+  //   Developed at SunSoft, a Sun Microsystems, Inc. business.
+  //   Permission to use, copy, modify, and distribute this software is freely granted, provided
+  //   that this notice is preserved.
+  const Exact = (() => {
+    const f64 = new Float64Array(1), u32 = new Uint32Array(f64.buffer); // the bits of a number; [1] has the exponent
+    // sin and cos: take off quarter turns (pi/2 in three parts, for precision), then a polynomial.
+    const Q1 = 1.57079632673412561417, Q2 = 6.07710050630396597660e-11, Q3 = 2.02226624879595063154e-21;
+    const sinPoly = (x) => {
+      const z = x * x;
+      return x + x * z * (-1.66666666666666324348e-1 + z * (8.33333333332248946124e-3 + z * (-1.98412698298579493134e-4 + z * (2.75573137070700676789e-6 + z * (-2.50507602534068634195e-8 + z * 1.58969099521155010221e-10)))));
+    };
+    const cosPoly = (x) => {
+      const z = x * x;
+      return 1 - 0.5 * z + z * z * (4.16666666666666019037e-2 + z * (-1.38888888888741095749e-3 + z * (2.48015872894767294178e-5 + z * (-2.75573143513906633035e-7 + z * (2.08757232129817482790e-9 + z * -1.13596475577881948265e-11)))));
+    };
+    const turn = (x, quarter) => {
+      const n = Math.floor(x * 0.6366197723675814 + 0.5), y = x - n * Q1 - n * Q2 - n * Q3;
+      switch ((n + quarter) & 3) {
+        case 0: return sinPoly(y);
+        case 1: return cosPoly(y);
+        case 2: return -sinPoly(y);
+        default: return -cosPoly(y);
+      }
+    };
+    const sin = (x) => turn(x, 0);
+    const cos = (x) => turn(x, 1);
+    // The angle whose tangent is x, for x >= 0: moved near 0 first, where the polynomial is precise.
+    const atan = (x) => {
+      let at = 0;
+      if (x >= 2.4375) { x = -1 / x; at = 1.5707963267948966; }
+      else if (x >= 1.1875) { x = (x - 1.5) / (1 + 1.5 * x); at = 0.982793723247329; }
+      else if (x >= 0.6875) { x = (x - 1) / (x + 1); at = 0.7853981633974483; }
+      else if (x >= 0.4375) { x = (2 * x - 1) / (2 + x); at = 0.4636476090008061; }
+      const z = x * x, w = z * z;
+      const even = z * (3.33333333333329318027e-1 + w * (1.42857142725034663711e-1 + w * (9.09088713343650656196e-2 + w * (6.66107313738753120669e-2 + w * (4.97687799461593236017e-2 + w * 1.62858201153657823623e-2)))));
+      const odd = w * (-1.99999999998764832476e-1 + w * (-1.11111104054623557880e-1 + w * (-7.69187620504482999495e-2 + w * (-5.83357013379057348645e-2 + w * -3.65315727442169155270e-2))));
+      return at + (x - x * (even + odd));
+    };
+    const atan2 = (y, x) => {
+      if (y === 0) return x > 0 || Object.is(x, 0) ? y : Object.is(y, -0) ? -Math.PI : Math.PI;
+      const a = x === 0 ? Math.PI / 2 : atan(Math.abs(y / x)), b = x < 0 ? Math.PI - a : a;
+      return y < 0 ? -b : b;
+    };
+    const LN2_HI = 6.93147180369123816490e-1, LN2_LO = 1.90821492927058770002e-10;
+    const exp = (x) => {
+      if (x > 709) return Infinity;
+      if (x < -708) return 0;
+      const k = Math.floor(x * 1.4426950408889634 + 0.5), hi = x - k * LN2_HI, lo = k * LN2_LO, r = hi - lo, t = r * r;
+      const c = r - t * (1.66666666666666019037e-1 + t * (-2.77777777770155933842e-3 + t * (6.61375632143793436117e-5 + t * (-1.65339022054652515390e-6 + t * 4.13813679705723846039e-8))));
+      const y = 1 - (lo - (r * c) / (2 - c) - hi);
+      u32[0] = 0; u32[1] = (k + 1023) << 20; // 2^k
+      return y * f64[0];
+    };
+    const log = (x) => {
+      if (!(x > 0)) return x === 0 ? -Infinity : NaN;
+      if (x === Infinity) return x;
+      f64[0] = x;
+      let k = (u32[1] >>> 20) - 1023; // x = m * 2^k
+      u32[1] = (u32[1] & 0xfffff) | 0x3ff00000;
+      let m = f64[0];
+      if (m > 1.4142135623730951) { m /= 2; k++; }
+      const f = m - 1, s = f / (2 + f), z = s * s, w = z * z, half = 0.5 * f * f;
+      const r = w * (3.999999999940941908e-1 + w * (2.222219843214978396e-1 + w * 1.531383769920937332e-1)) +
+        z * (6.666666666666735130e-1 + w * (2.857142874366239149e-1 + w * (1.818357216161805012e-1 + w * 1.479819860511658591e-1)));
+      return k * LN2_HI - ((half - (s * (half + r) + k * LN2_LO)) - f);
+    };
+    const log10 = (x) => log(x) * 0.4342944819032518;
+    const pow = (a, b) => (b === 0 ? 1 : b === 1 ? a : b === 2 ? a * a : a === 0 ? (b > 0 ? 0 : Infinity) : exp(b * log(a))); // a >= 0, or b = 2
+    const hypot = (x, y) => Math.sqrt(x * x + y * y);
+    return { sin, cos, atan2, exp, log, log10, pow, hypot };
+  })();
 
   const CFG = {
     BASE_SPEED: 230,
@@ -16,7 +94,7 @@
     // Refill rates per simulated second, so pacing doesn't depend on the display's refresh rate (#48).
     // Equal to the old per-update amounts at 60 updates per second: 10 food, and a 3% power-up chance.
     FOOD_REFILL_RATE: 600,
-    POWERUP_SPAWN_RATE: -Math.log(0.97) * 60,
+    POWERUP_SPAWN_RATE: -Exact.log(0.97) * 60,
     POWERUP_REACH: 60, // power-ups slide toward heads this far beyond the head's edge (just past their glow)
     MAGNET_REACH: 230, // extra pull range for food and power-ups while the magnet runs
     SPAWN_SHIELD: 2.5,
@@ -91,7 +169,7 @@
   }
   function randomInCircle(rng, R) {
     const a = rng() * TAU, d = R * Math.sqrt(rng());
-    return { x: Math.cos(a) * d, y: Math.sin(a) * d };
+    return { x: Exact.cos(a) * d, y: Exact.sin(a) * d };
   }
   function weighted(rng, table) {
     let total = 0;
@@ -106,18 +184,18 @@
   // slowly still, while its radius keeps growing up to 300, so a massive worm looks massive without
   // walling off the arena (#82). A 1,000,000 worm is about 20,700 long, under a 30-bot arena's circumference (#204).
   const MASSIVE = 10000, GIANT = 100000;
-  const lengthAtMassive = 40 + 9 * Math.pow(MASSIVE, 0.72);
-  const lengthAtGiant = lengthAtMassive * Math.pow(GIANT / MASSIVE, 0.4);
-  const radiusFor = (m) => Math.min(300, 9 + 2.2 * Math.pow(Math.max(m, 1), 0.3));
-  const lengthFor = (m) => (m <= MASSIVE ? 40 + 9 * Math.pow(Math.max(m, 1), 0.72)
-    : m <= GIANT ? lengthAtMassive * Math.pow(m / MASSIVE, 0.4)
-    : lengthAtGiant * Math.pow(m / GIANT, 0.08));
+  const lengthAtMassive = 40 + 9 * Exact.pow(MASSIVE, 0.72);
+  const lengthAtGiant = lengthAtMassive * Exact.pow(GIANT / MASSIVE, 0.4);
+  const radiusFor = (m) => Math.min(300, 9 + 2.2 * Exact.pow(Math.max(m, 1), 0.3));
+  const lengthFor = (m) => (m <= MASSIVE ? 40 + 9 * Exact.pow(Math.max(m, 1), 0.72)
+    : m <= GIANT ? lengthAtMassive * Exact.pow(m / MASSIVE, 0.4)
+    : lengthAtGiant * Exact.pow(m / GIANT, 0.08));
   const spacingFor = (r) => r * 0.42;
   const turnRateFor = (r) => 5.4 / (1 + (r - 14) / 45);
   // Pellets under 50 are drawn as ever (up to 20); a giant's big remains keep growing slowly, up to 60 (#204).
   // What big worms get extra from arena food (#204).
-  const growthBonus = (m) => (m <= CFG.GROWTH_FROM ? 1 : Math.pow(m / CFG.GROWTH_FROM, CFG.GROWTH_POWER));
-  const foodRadius = (v) => (v < 50 ? Math.min(20, 3 + Math.sqrt(v) * 2.4) : Math.min(60, 20 + 18 * Math.log10(v / 50)));
+  const growthBonus = (m) => (m <= CFG.GROWTH_FROM ? 1 : Exact.pow(m / CFG.GROWTH_FROM, CFG.GROWTH_POWER));
+  const foodRadius = (v) => (v < 50 ? Math.min(20, 3 + Math.sqrt(v) * 2.4) : Math.min(60, 20 + 18 * Exact.log10(v / 50)));
 
   const SKINS = [
     { name: 'Cherry Pop', colors: ['#ff595e', '#ffca3a'] },
@@ -450,9 +528,9 @@
         this.sx[i] = px;
         this.sy[i] = py;
         b += curl;
-        if (px * px + py * py > lim * lim) b += clamp(angleDiff(b, Math.atan2(-py, -px)), -0.3, 0.3);
-        px += Math.cos(b) * sp;
-        py += Math.sin(b) * sp;
+        if (px * px + py * py > lim * lim) b += clamp(angleDiff(b, Exact.atan2(-py, -px)), -0.3, 0.3);
+        px += Exact.cos(b) * sp;
+        py += Exact.sin(b) * sp;
       }
       this.updateBounds();
     }
@@ -491,8 +569,8 @@
       const speed = (this.speed = CFG.BASE_SPEED * (pw.speed > 0 ? 1.25 : 1) * (this.boosting ? CFG.BOOST_MULT : 1));
 
       const sx = this.sx, sy = this.sy;
-      sx[0] += Math.cos(this.angle) * speed * dt;
-      sy[0] += Math.sin(this.angle) * speed * dt;
+      sx[0] += Exact.cos(this.angle) * speed * dt;
+      sy[0] += Exact.sin(this.angle) * speed * dt;
       const n = sx.length, sp2 = sp * sp;
       for (let i = 1; i < n; i++) {
         const dx = sx[i - 1] - sx[i], dy = sy[i - 1] - sy[i];
@@ -592,9 +670,9 @@
   function predictHead(o, t, v = o.speed) {
     const a = o.angle, x = o.sx[0], y = o.sy[0];
     const turn = clamp(o.turnRate * t, -Math.PI, Math.PI);
-    if (Math.abs(turn) < 1e-3) return { x: x + Math.cos(a) * v * t, y: y + Math.sin(a) * v * t, a };
+    if (Math.abs(turn) < 1e-3) return { x: x + Exact.cos(a) * v * t, y: y + Exact.sin(a) * v * t, a };
     const k = (v * t) / turn; // radius of the arc
-    return { x: x + k * (Math.sin(a + turn) - Math.sin(a)), y: y - k * (Math.cos(a + turn) - Math.cos(a)), a: a + turn };
+    return { x: x + k * (Exact.sin(a + turn) - Exact.sin(a)), y: y - k * (Exact.cos(a + turn) - Exact.cos(a)), a: a + turn };
   }
 
   // Reachable paths (#149). A worm turns toward its target heading at full rate, the shortest way,
@@ -607,16 +685,16 @@
     const hx = w.sx[0], hy = w.sy[0];
     return {
       hx, hy, a0, k, d, v, s1: Math.abs(d) * (v / om),
-      x1: hx + k * (Math.sin(a0 + d) - Math.sin(a0)), y1: hy - k * (Math.cos(a0 + d) - Math.cos(a0)),
-      c: Math.cos(a), s: Math.sin(a),
+      x1: hx + k * (Exact.sin(a0 + d) - Exact.sin(a0)), y1: hy - k * (Exact.cos(a0 + d) - Exact.cos(a0)),
+      c: Exact.cos(a), s: Exact.sin(a),
     };
   }
   const REACH_PT = { x: 0, y: 0 }; // reused: reachAt runs for every probe point
   function reachAt(p, s) {
     if (s < p.s1) {
       const th = s / p.k; // the turn so far, signed like k
-      REACH_PT.x = p.hx + p.k * (Math.sin(p.a0 + th) - Math.sin(p.a0));
-      REACH_PT.y = p.hy - p.k * (Math.cos(p.a0 + th) - Math.cos(p.a0));
+      REACH_PT.x = p.hx + p.k * (Exact.sin(p.a0 + th) - Exact.sin(p.a0));
+      REACH_PT.y = p.hy - p.k * (Exact.cos(p.a0 + th) - Exact.cos(p.a0));
     } else {
       REACH_PT.x = p.x1 + p.c * (s - p.s1);
       REACH_PT.y = p.y1 + p.s * (s - p.s1);
@@ -631,7 +709,7 @@
     const dirs = side ? [0.25, 0.5, 0.75].map((f) => side * f * Math.PI) : [0, 1, 2, 3, 4, 5, 6, 7].map((k) => (k * TAU) / 8);
     let clear = 0;
     for (const da of dirs) {
-      const c = Math.cos(o.angle + da), s = Math.sin(o.angle + da);
+      const c = Exact.cos(o.angle + da), s = Exact.sin(o.angle + da);
       let ok = true;
       for (const t of [80, 160, 250]) if (hitAt(g, o, o.sx[0] + c * t, o.sy[0] + s * t, o.r + 4, 0, hunter)) { ok = false; break; }
       if (ok) clear++;
@@ -648,8 +726,8 @@
     if (Math.abs(tr) < 1.2) return null;
     const rho = o.speed / Math.abs(tr), dir = tr > 0 ? 1 : -1;
     if (rho > 500) return null;
-    const cx = o.sx[0] - Math.sin(o.angle) * rho * dir, cy = o.sy[0] + Math.cos(o.angle) * rho * dir;
-    if (Math.hypot(cx - w.sx[0], cy - w.sy[0]) >= rho - o.r) return null;
+    const cx = o.sx[0] - Exact.sin(o.angle) * rho * dir, cy = o.sy[0] + Exact.cos(o.angle) * rho * dir;
+    if (Exact.hypot(cx - w.sx[0], cy - w.sy[0]) >= rho - o.r) return null;
     return { cx, cy, rho, dir };
   }
   const CIRCLED_HOLD = 0.5; // seconds a bot stays circled after the signs last held (#94)
@@ -660,16 +738,16 @@
   function cutPoint(w, o, predict, fast = 1) {
     const hx = w.sx[0], hy = w.sy[0], lead = w.r * 2 + o.r * 2;
     if (!predict) {
-      const l = lead + Math.hypot(o.sx[0] - hx, o.sy[0] - hy) * 0.6 * fast;
-      return { x: o.sx[0] + Math.cos(o.angle) * l, y: o.sy[0] + Math.sin(o.angle) * l, a: o.angle };
+      const l = lead + Exact.hypot(o.sx[0] - hx, o.sy[0] - hy) * 0.6 * fast;
+      return { x: o.sx[0] + Exact.cos(o.angle) * l, y: o.sy[0] + Exact.sin(o.angle) * l, a: o.angle };
     }
     const sp = Math.max(w.speed, CFG.BASE_SPEED);
-    let t = Math.hypot(o.sx[0] - hx, o.sy[0] - hy) / sp, p = null;
+    let t = Exact.hypot(o.sx[0] - hx, o.sy[0] - hy) / sp, p = null;
     for (let i = 0; i < 3; i++) {
       p = predictHead(o, Math.min(t, 2), o.speed * fast);
-      t = Math.hypot(p.x - hx, p.y - hy) / sp;
+      t = Exact.hypot(p.x - hx, p.y - hy) / sp;
     }
-    return { x: p.x + Math.cos(p.a) * lead, y: p.y + Math.sin(p.a) * lead, a: p.a };
+    return { x: p.x + Exact.cos(p.a) * lead, y: p.y + Exact.sin(p.a) * lead, a: p.a };
   }
 
   // ghost: flat [x, y, t, r] points nearby heads reach t seconds from now. One we would reach
@@ -695,8 +773,8 @@
     if (!m) return null;
     const dt = now - m.at;
     if (dt > 0) {
-      m.kills *= Math.pow(0.5, dt / KILL_HALF);
-      m.grudge *= Math.pow(0.5, dt / GRUDGE_HALF);
+      m.kills *= Exact.pow(0.5, dt / KILL_HALF);
+      m.grudge *= Exact.pow(0.5, dt / GRUDGE_HALF);
       m.at = now;
     }
     if (m.kills < 0.05 && m.grudge < 0.05 && now - m.cutAt >= 1) { ai.seen.delete(id); return null; }
@@ -748,7 +826,7 @@
     noticeCoil(t);
     evadeCutters(t);
     if (t.goal === null) {
-      t.goal = Math.atan2(w.ai.wy - t.hy, w.ai.wx - t.hx);
+      t.goal = Exact.atan2(w.ai.wy - t.hy, w.ai.wx - t.hx);
       t.goalW = 0.5;
     }
     w.ai.mode = t.mode;
@@ -772,7 +850,7 @@
       edge2: edge * edge,
       L: (80 + 240 * skill) * (w.boosting ? 1.6 : 1) * (sharp ? sharp.look : 1) + r * 3, // look-ahead
       mySpeed: Math.max(w.speed, CFG.BASE_SPEED),
-      ca: Math.cos(w.angle), sa: Math.sin(w.angle),
+      ca: Exact.cos(w.angle), sa: Exact.sin(w.angle),
       FR: 200 + 300 * skill, // food range
       anticipate: knows('anticipate'), evade: knows('evade'), headOn: knows('headOn'), escape: knows('escape'), read: knows('read'),
       heads: [], // nearby heads, nearest first ({ o, d })
@@ -822,7 +900,7 @@
     }
     t.best = best;
     if (best > 0) {
-      t.goal = Math.atan2(by - hy, bx - hx);
+      t.goal = Exact.atan2(by - hy, bx - hx);
       t.goalW = 1;
       t.mode = 'food';
       if (bv >= 6 && bd < 260 && skill > 0.45 && w.mass > 50 && g.rng() < skill * 0.5) t.boost = true;
@@ -836,7 +914,7 @@
     for (const p of g.powerups) {
       const dx = p.x - hx, dy = p.y - hy;
       if (dx * dx + dy * dy < PR * PR && p.x * p.x + p.y * p.y < edge2) {
-        t.goal = Math.atan2(dy, dx);
+        t.goal = Exact.atan2(dy, dx);
         t.goalW = 1.5;
         t.mode = 'powerup';
         break;
@@ -874,7 +952,7 @@
       if (sc <= meal) continue;
       let contested = false;
       for (const o of g.worms) {
-        if (o !== w && !o.dead && Math.hypot(o.sx[0] - rem.x, o.sy[0] - rem.y) < d) { contested = true; break; }
+        if (o !== w && !o.dead && Exact.hypot(o.sx[0] - rem.x, o.sy[0] - rem.y) < d) { contested = true; break; }
       }
       if (contested) continue;
       meal = sc; sx = rem.x; sy = rem.y; sm = rem.value * 5; sd = d; sreach = rem.reach; srem = rem;
@@ -892,14 +970,14 @@
         let bs = 0;
         g.foodGrid.query(sx, sy, sreach, (i) => {
           const f = g.food[i];
-          if (f.dead || f.natural || (f.x - sx) ** 2 + (f.y - sy) ** 2 > sreach * sreach) return false;
+          if (f.dead || f.natural || Exact.pow(f.x - sx, 2) + Exact.pow(f.y - sy, 2) > sreach * sreach) return false;
           const dx = f.x - hx, dy = f.y - hy, d = Math.sqrt(dx * dx + dy * dy) + 1;
           const s = (f.v * (1.3 + 0.7 * ((dx * ca + dy * sa) / d))) / (d + 40);
           if (s > bs) { bs = s; tx = f.x; ty = f.y; }
           return false;
         });
       }
-      t.mealA = Math.atan2(ty - hy, tx - hx);
+      t.mealA = Exact.atan2(ty - hy, tx - hx);
       t.mealBoost = sm > 300 && !there && sd < 500 && w.mass > 60;
     }
     if (meal > t.best) goForMeal(t);
@@ -918,9 +996,9 @@
     for (const { o, d } of t.heads) {
       if (d > 220) break;
       if (o.mass >= w.mass * HEAD_ON || Math.abs(angleDiff(w.angle, o.angle)) < (2 * Math.PI) / 3) continue;
-      if (Math.abs(angleDiff(w.angle, Math.atan2(o.sy[0] - hy, o.sx[0] - hx))) > Math.PI / 3) continue;
+      if (Math.abs(angleDiff(w.angle, Exact.atan2(o.sy[0] - hy, o.sx[0] - hx))) > Math.PI / 3) continue;
       const p = predictHead(o, d / (t.mySpeed + o.speed));
-      t.goal = Math.atan2(p.y - hy, p.x - hx);
+      t.goal = Exact.atan2(p.y - hy, p.x - hx);
       t.goalW = 2.5;
       t.mode = 'headOn';
       t.headMass = w.mass * HEAD_ON;
@@ -935,7 +1013,7 @@
     const { w, g, ai, hx, hy, read, meal } = t;
     if (ai.prey && (ai.prey.dead || g.time > ai.huntUntil)) endHunt(ai);
     if (ai.prey || w.mass <= 30 || !(g.rng() < ai.aggro * 0.2)) return;
-    const td = Math.pow(300 + 350 * ai.aggro, 2), cands = [];
+    const td = Exact.pow(300 + 350 * ai.aggro, 2), cands = [];
     for (const o of g.worms) {
       if (o === w || o.dead || o.shield > 0) continue;
       const dx = o.sx[0] - hx, dy = o.sy[0] - hy, d2 = dx * dx + dy * dy;
@@ -986,7 +1064,7 @@
     const { w, g, ai, hx, hy } = t;
     if (!t.knows('shadow')) return;
     let o = ai.shadow;
-    if (o && (o.dead || g.time > ai.shadowUntil || ai.prey || t.meal > 0 || Math.hypot(o.sx[0] - hx, o.sy[0] - hy) > SHADOW_LOSE)) o = ai.shadow = null;
+    if (o && (o.dead || g.time > ai.shadowUntil || ai.prey || t.meal > 0 || Exact.hypot(o.sx[0] - hx, o.sy[0] - hy) > SHADOW_LOSE)) o = ai.shadow = null;
     if (t.mode === 'headOn' || ai.prey || t.meal > 0) return;
     if (!o) {
       if (w.mass <= 30 || !(g.rng() < ai.aggro * 0.1)) return;
@@ -994,7 +1072,7 @@
       for (const c of g.worms) {
         if (c === w || c.dead || c.shield > 0) continue;
         if (c.mass <= w.mass * t.diff.preyRatio || c.mass > w.mass * SHADOW_MAX) continue;
-        const d = Math.hypot(c.sx[0] - hx, c.sy[0] - hy);
+        const d = Exact.hypot(c.sx[0] - hx, c.sy[0] - hy);
         if (d >= bd || shadowers(g, w, c) >= 2) continue;
         const m = t.read ? recall(ai, c.id, g.time) : null;
         if (m && m.kills >= SEEN_MIN) continue; // a reader leaves alone a worm it saw kill
@@ -1021,11 +1099,11 @@
     const k = Math.min(n - 2, Math.max(1, Math.round((3 * (o.r + t.r) + 60) / sp)));
     const px = o.sx[k], py = o.sy[k];
     let nx = -(o.sy[k - 1] - o.sy[k + 1]), ny = o.sx[k - 1] - o.sx[k + 1];
-    const nl = Math.hypot(nx, ny) || 1;
+    const nl = Exact.hypot(nx, ny) || 1;
     nx /= nl; ny /= nl;
     if (nx * (hx - px) + ny * (hy - py) < 0) { nx = -nx; ny = -ny; }
     const off = o.r + t.r + SHADOW_GAP;
-    t.goal = Math.atan2(py + ny * off - hy, px + nx * off - hx);
+    t.goal = Exact.atan2(py + ny * off - hy, px + nx * off - hx);
     t.goalW = 1.6;
     t.mode = 'shadow';
   }
@@ -1035,15 +1113,15 @@
   function shadowCut(t, o) {
     const { w, g, hx, hy, r, skill } = t;
     const ohx = o.sx[0], ohy = o.sy[0];
-    if (Math.hypot(ohx - hx, ohy - hy) > SHADOW_CUT) return null;
-    if ((hx - ohx) * Math.cos(o.angle) + (hy - ohy) * Math.sin(o.angle) > 2 * o.r) return null; // in front: a head-on
+    if (Exact.hypot(ohx - hx, ohy - hy) > SHADOW_CUT) return null;
+    if ((hx - ohx) * Exact.cos(o.angle) + (hy - ohy) * Exact.sin(o.angle) > 2 * o.r) return null; // in front: a head-on
     if (Math.abs(angleDiff(w.angle, o.angle)) > Math.PI / 3) return null; // going its way
     const cp = cutPoint(w, o, t.knows('predict'));
-    const theirs = Math.hypot(cp.x - ohx, cp.y - ohy) / Math.max(o.speed, 1);
-    const rad = r + 4 + 6 * skill, step = 2 * rad, a = Math.atan2(cp.y - hy, cp.x - hx);
+    const theirs = Exact.hypot(cp.x - ohx, cp.y - ohy) / Math.max(o.speed, 1);
+    const rad = r + 4 + 6 * skill, step = 2 * rad, a = Exact.atan2(cp.y - hy, cp.x - hx);
     for (const boost of w.mass > 60 ? [false, true] : [false]) {
       const p = reachPath(w, a, boost);
-      const len = p.s1 + Math.hypot(cp.x - p.x1, cp.y - p.y1); // along the turn, then straight
+      const len = p.s1 + Exact.hypot(cp.x - p.x1, cp.y - p.y1); // along the turn, then straight
       if (len / p.v > theirs - 0.1) continue;
       let clear = true;
       for (let s = step; s < len && clear; s += step) {
@@ -1078,15 +1156,15 @@
   function coilPrey(t, o, dx, dy, R0) {
     const { w, g, ai, hx, hy, r } = t;
     if (!ai.coilDir) {
-      ai.coilDir = Math.cos(w.angle) * dy - Math.sin(w.angle) * dx >= 0 ? 1 : -1; // turn toward the prey's side
+      ai.coilDir = Exact.cos(w.angle) * dy - Exact.sin(w.angle) * dx >= 0 ? 1 : -1; // turn toward the prey's side
       ai.coilR = R0;
       ai.coilT = g.time;
       ai.huntUntil = g.time + 6;
     }
-    ai.coilR = Math.max(2 * o.r + 2 * r, ai.coilR * Math.pow(0.85, g.time - ai.coilT));
+    ai.coilR = Math.max(2 * o.r + 2 * r, ai.coilR * Exact.pow(0.85, g.time - ai.coilT));
     ai.coilT = g.time;
     const c = predictHead(o, 0.3);
-    const rho = Math.hypot(hx - c.x, hy - c.y), phi = Math.atan2(hy - c.y, hx - c.x);
+    const rho = Exact.hypot(hx - c.x, hy - c.y), phi = Exact.atan2(hy - c.y, hx - c.x);
     t.goal = phi + ai.coilDir * (Math.PI / 2 + clamp((rho - ai.coilR) / ai.coilR, -0.5, 0.8));
     t.goalW = 2;
     t.mode = 'coil';
@@ -1103,41 +1181,41 @@
     const bias = learn ? habitBias(g.habits) : 0;
     const pBoost = learn && !o.boosting ? habitBoost(g.habits) : 0;
     let p = cutPoint(w, o, knows('predict'), 1 + pBoost * (CFG.BOOST_MULT - 1));
-    const nx = -Math.sin(p.a), ny = Math.cos(p.a); // the prey's +1 side
+    const nx = -Exact.sin(p.a), ny = Exact.cos(p.a); // the prey's +1 side
     const shift = (k, m) => { p = { x: p.x + nx * k, y: p.y + ny * k, a: p.a }; t.mode = m; };
     t.mode = 'cut';
-    const orad = Math.hypot(o.sx[0], o.sy[0]);
-    const radial = orad > 0 ? (Math.cos(o.angle) * o.sx[0] + Math.sin(o.angle) * o.sy[0]) / orad : 1;
+    const orad = Exact.hypot(o.sx[0], o.sy[0]);
+    const radial = orad > 0 ? (Exact.cos(o.angle) * o.sx[0] + Exact.sin(o.angle) * o.sy[0]) / orad : 1;
     let flankSide = 0;
     if (knows('flank')) {
       for (const h of g.worms) {
         if (h === w || h.dead || !h.ai || h.ai.prey !== o) continue;
-        const side = Math.cos(o.angle) * (h.sy[0] - o.sy[0]) - Math.sin(o.angle) * (h.sx[0] - o.sx[0]);
+        const side = Exact.cos(o.angle) * (h.sy[0] - o.sy[0]) - Exact.sin(o.angle) * (h.sx[0] - o.sx[0]);
         flankSide = side >= 0 ? -1 : 1; // the side opposite the other hunter
         break;
       }
     }
-    if (knows('pin') && g.R - orad < 450 && Math.abs(radial) < 0.5 && Math.hypot(hx, hy) < orad) {
+    if (knows('pin') && g.R - orad < 450 && Math.abs(radial) < 0.5 && Exact.hypot(hx, hy) < orad) {
       // Pin: cut in on the arena side, ahead of a prey running along the wall.
-      const pr = Math.hypot(p.x, p.y) || 1;
+      const pr = Exact.hypot(p.x, p.y) || 1;
       p = { x: p.x - (p.x / pr) * 3 * o.r, y: p.y - (p.y / pr) * 3 * o.r, a: p.a };
       t.mode = 'pin';
     } else if (flankSide) shift(flankSide * 4 * o.r, 'flank');
     else if (Math.abs(bias) >= 0.1) {
       // Aim at the side the player usually escapes to: away from us (-s) when bias > 0.
-      const s = Math.cos(o.angle) * (hy - o.sy[0]) - Math.sin(o.angle) * (hx - o.sx[0]) >= 0 ? 1 : -1;
+      const s = Exact.cos(o.angle) * (hy - o.sy[0]) - Exact.sin(o.angle) * (hx - o.sx[0]) >= 0 ? 1 : -1;
       shift(-s * bias * 4 * o.r, 'learn');
     } else if (knows('trap')) {
       // Close the side with more room, so the prey's only way out is the blocked one.
       const up = freedom(g, o, w, 1), down = freedom(g, o, w, -1);
       if (Math.abs(up - down) >= 0.25) shift((up > down ? 1 : -1) * 4 * o.r, 'trap');
     }
-    t.goal = Math.atan2(p.y - hy, p.x - hx);
+    t.goal = Exact.atan2(p.y - hy, p.x - hx);
     t.goalW = 2;
     ai.aim = p;
     // Experienced (predicting) hunters don't boost at point-blank range or at a prey
     // heading for them: most hunters that die are killed by their own prey turning in.
-    const safe = !knows('predict') || (d > 150 + 2 * (r + o.r) && Math.abs(angleDiff(o.angle, Math.atan2(-dy, -dx))) > Math.PI / 2);
+    const safe = !knows('predict') || (d > 150 + 2 * (r + o.r) && Math.abs(angleDiff(o.angle, Exact.atan2(-dy, -dx))) > Math.PI / 2);
     if (d < 450 && w.mass > 60 && safe && g.rng() < ai.aggro * skill) t.boost = true;
     // A cut from a shadow (#150) that only works boosting boosts; steer checks the boosted path.
     if (ai.fromShadow && ai.shadowBoost) t.boost = true;
@@ -1159,7 +1237,7 @@
       break;
     }
     const o = ai.circledBy;
-    if (o && Math.hypot(o.sx[0] - hx, o.sy[0] - hy) > 2 * ai.circle.rho) ai.circledBy = null;
+    if (o && Exact.hypot(o.sx[0] - hx, o.sy[0] - hy) > 2 * ai.circle.rho) ai.circledBy = null;
     if (!ai.circledBy) return;
     t.circled = { o: ai.circledBy, ...ai.circle };
     endHunt(ai);
@@ -1189,7 +1267,7 @@
       for (let j = 0; j < EVADE_T.length && !threat; j++) {
         const b = predictHead(o, EVADE_T[j]);
         for (let i = j; i < EVADE_T.length; i++) {
-          if (Math.hypot(mine[i].x - b.x, mine[i].y - b.y) < 3 * r + o.r) { threat = true; break; }
+          if (Exact.hypot(mine[i].x - b.x, mine[i].y - b.y) < 3 * r + o.r) { threat = true; break; }
         }
       }
       if (!threat) continue;
@@ -1198,11 +1276,11 @@
         if (g.time - m.cutAt >= 1) { m.grudge += 1; m.cutAt = g.time; }
       }
       // Head away from its line, on the side we are on.
-      const side = Math.cos(o.angle) * (hy - o.sy[0]) - Math.sin(o.angle) * (hx - o.sx[0]) >= 0 ? 1 : -1;
+      const side = Exact.cos(o.angle) * (hy - o.sy[0]) - Exact.sin(o.angle) * (hx - o.sx[0]) >= 0 ? 1 : -1;
       const away = o.angle + side * Math.PI / 2;
       if (multi) {
         const k = 1 / Math.max(d, 1);
-        ex += Math.cos(away) * k; ey += Math.sin(away) * k;
+        ex += Exact.cos(away) * k; ey += Exact.sin(away) * k;
         if (d < nearD) { nearD = d; nearAway = away; }
         if (!t.threatPath) t.threatPath = [];
         // t = -1: a cutter's coming path blocks whenever we would get there (ghostHit's
@@ -1216,7 +1294,7 @@
     }
     if (t.threatPath) {
       // Escapes that nearly cancel out give no direction: get away from the nearest cutter.
-      evadeTo(t, Math.hypot(ex, ey) * nearD < 0.25 ? nearAway : Math.atan2(ey, ex));
+      evadeTo(t, Exact.hypot(ex, ey) * nearD < 0.25 ? nearAway : Exact.atan2(ey, ex));
       if (w.mass > 60 && nearD < 200) t.boost = true;
     }
   }
@@ -1251,7 +1329,7 @@
     // ends the fight first) and the stretch right behind the head it is bound to brush. Any
     // other part of the target, such as a loop across the way, still counts (#110).
     const pass = sharp ? t.ignore : null;
-    const past = pass ? Math.hypot(pass.sx[0] - hx, pass.sy[0] - hy) : Infinity;
+    const past = pass ? Exact.hypot(pass.sx[0] - hx, pass.sy[0] - hy) : Infinity;
     const nearSegs = pass ? Math.ceil((2 * (rad + pass.r)) / spacingFor(pass.r)) : 0;
     const blocked = (px, py, s, speed) => hitAt(g, w, px, py, rad, headMass, pass, s > past ? Infinity : nearSegs)
       || (ghost && ghostHit(ghost, px, py, rad, s / speed)) || (threatPath && ghostHit(threatPath, px, py, rad, 0));
@@ -1262,7 +1340,7 @@
     let bestA = w.angle, bestS = -Infinity, bestD = 0;
     for (let k = 0; k <= N; k++) {
       const a = k === N ? goal : w.angle + spread * ((2 * k) / (N - 1) - 1);
-      const c = Math.cos(a), s = Math.sin(a);
+      const c = Exact.cos(a), s = Exact.sin(a);
       let danger = 0;
       if (!(k === N && cleared !== null)) {
         for (let j = 0; j < 4; j++) {
@@ -1270,7 +1348,7 @@
           if (blocked(hx + c * d, hy + s * d, d, mySpeed)) { danger = SAMPLE_W[j]; break; }
         }
       }
-      const score = -danger + goalW * Math.cos(angleDiff(a, goal)) - 0.25 * Math.abs(angleDiff(w.angle, a));
+      const score = -danger + goalW * Exact.cos(angleDiff(a, goal)) - 0.25 * Math.abs(angleDiff(w.angle, a));
       if (dense) dense.push(k === N && cleared !== null ? [a, score, 0, true] : [a, score, danger]);
       if (score > bestS) { bestS = score; bestA = a; bestD = danger; }
     }
@@ -1283,7 +1361,7 @@
         let bi = -1;
         for (let i = 0; i < dense.length; i++) if (!dense[i][3] && dense[i][2] === 0 && (bi < 0 || dense[i][1] > dense[bi][1])) bi = i;
         if (bi < 0) break;
-        const e = dense[bi], c = Math.cos(e[0]), s = Math.sin(e[0]);
+        const e = dense[bi], c = Exact.cos(e[0]), s = Exact.sin(e[0]);
         e[3] = true; // checked closely
         for (let d = step; ; d += step) {
           const dd = Math.min(d, L);
@@ -1312,7 +1390,7 @@
       }
     } else if (w.wantBoost && t.anticipate && !w.boosting) {
       // Anticipating bots look as far as a boost will carry them before they boost.
-      const c = Math.cos(bestA), s = Math.sin(bestA), boostSpeed = mySpeed * CFG.BOOST_MULT;
+      const c = Exact.cos(bestA), s = Exact.sin(bestA), boostSpeed = mySpeed * CFG.BOOST_MULT;
       for (const f of [0.62, 1]) {
         const d = L * 1.6 * f, px = hx + c * d, py = hy + s * d;
         if (blocked(px, py, d, boostSpeed)) { w.wantBoost = false; break; }
@@ -1329,7 +1407,7 @@
     const { w, ai, hx, hy, r, L, circled } = t;
     const o = circled.o;
     const outR = circled.rho + o.r + r;
-    const outside = (q) => Math.hypot(q.x - circled.cx, q.y - circled.cy) > outR;
+    const outside = (q) => Exact.hypot(q.x - circled.cx, q.y - circled.cy) > outR;
     // How far a path is clear, out to `far`.
     const clearTo = (p, far) => {
       for (let d = step; ; d += step) {
@@ -1361,7 +1439,7 @@
     // times a second, this is a steady turn, checked against bodies like any heading.
     const minTurn = reachPath(w, w.angle + Math.PI / 2, false).s1 / (Math.PI / 2);
     const rh = Math.max(minTurn, circled.rho - o.r - r - r);
-    const dist = Math.hypot(hx - circled.cx, hy - circled.cy), phi = Math.atan2(hy - circled.cy, hx - circled.cx);
+    const dist = Exact.hypot(hx - circled.cx, hy - circled.cy), phi = Exact.atan2(hy - circled.cy, hx - circled.cx);
     t.goal = phi + circled.dir * (Math.PI / 2 + clamp((dist - rh) / rh, -0.5, 0.8));
     t.goalW = 2.5;
     ai.escape = 'hug';
@@ -1570,8 +1648,8 @@
       // A new world starts mostly small, with a few large bots (bigShare) to look up to (#16).
       const big = initial && !giant && this.settings.mode === 'classic' && this.rng() < d.bigShare;
       const mass = giant ? rand(this.rng, CFG.GIANT_MIN_MASS, d.giantMax)
-        : big ? 400 + Math.pow(this.rng(), 2) * (d.bigMax - 400)
-        : initial ? CFG.START_MASS + Math.pow(this.rng(), 2) * 185
+        : big ? 400 + Exact.pow(this.rng(), 2) * (d.bigMax - 400)
+        : initial ? CFG.START_MASS + Exact.pow(this.rng(), 2) * 185
         : CFG.START_MASS + rand(this.rng, 0, 25);
       const p = this.findSpawnPoint(300);
       const wp = randomInCircle(this.rng, this.R * 0.75);
@@ -1583,7 +1661,7 @@
         mass,
         x: p.x,
         y: p.y,
-        angle: Math.atan2(-p.y, -p.x) + rand(this.rng, -1.2, 1.2),
+        angle: Exact.atan2(-p.y, -p.x) + rand(this.rng, -1.2, 1.2),
         worldR: this.R,
         time: this.time,
         ai: { skill, aggro: Math.min(1, rand(this.rng, d.aggro[0], d.aggro[1]) + tough), interval: 0.32 - 0.22 * skill, wx: wp.x, wy: wp.y, prey: null, huntUntil: 0 },
@@ -1602,7 +1680,7 @@
         mass: CFG.START_MASS,
         x: p.x,
         y: p.y,
-        angle: Math.atan2(-p.y, -p.x),
+        angle: Exact.atan2(-p.y, -p.x),
         worldR: this.R,
         time: this.time,
         shield: CFG.SPAWN_SHIELD,
@@ -1647,9 +1725,9 @@
         this.foodBudget += CFG.FOOD_REFILL_RATE * dt; // reset below once the food is back at its target
         for (; this.foodBudget >= 1 && this.naturalFood < this.foodTarget; this.foodBudget--) this.spawnNaturalFood();
       } else this.foodBudget = 0;
-      if (this.powerups.length < this.powerupTarget && this.rng() < 1 - Math.exp(-CFG.POWERUP_SPAWN_RATE * dt)) this.spawnPowerup();
+      if (this.powerups.length < this.powerupTarget && this.rng() < 1 - Exact.exp(-CFG.POWERUP_SPAWN_RATE * dt)) this.spawnPowerup();
       this.cleanSpecials(dt);
-      if (this.specials.length < this.specialTarget && this.rng() < 1 - Math.exp(-CFG.SPECIAL_SPAWN_RATE * this.specialTarget * dt)) this.spawnSpecial();
+      if (this.specials.length < this.specialTarget && this.rng() < 1 - Exact.exp(-CFG.SPECIAL_SPAWN_RATE * this.specialTarget * dt)) this.spawnSpecial();
 
       let bots = 0;
       for (const w of this.worms) if (w.ai) bots++;
@@ -1717,7 +1795,7 @@
         return;
       }
       if (!p || p.shield > 0 || this.time < this.encounterNext) return;
-      const ca = Math.cos(p.angle), sa = Math.sin(p.angle), px = p.sx[0], py = p.sy[0], R = CFG.HABIT_RANGE;
+      const ca = Exact.cos(p.angle), sa = Exact.sin(p.angle), px = p.sx[0], py = p.sy[0], R = CFG.HABIT_RANGE;
       for (const b of this.worms) {
         if (!b.ai || b.ai.prey !== p || !CUT_MODES.includes(b.ai.mode)) continue;
         const dx = b.sx[0] - px, dy = b.sy[0] - py;
@@ -1741,7 +1819,7 @@
         const r2 = d.reach * d.reach;
         this.foodGrid.query(d.x, d.y, d.reach, (i) => {
           const f = food[i];
-          if (!f.dead && !f.natural && (f.x - d.x) ** 2 + (f.y - d.y) ** 2 <= r2) v += f.v;
+          if (!f.dead && !f.natural && Exact.pow(f.x - d.x, 2) + Exact.pow(f.y - d.y, 2) <= r2) v += f.v;
           return false;
         });
         d.value = v;
@@ -1924,7 +2002,7 @@
         const vx = w.sx[0], vy = w.sy[0], level = this.settings.difficulty;
         for (const b of this.worms) {
           if (b === killer || b === w || b.dead || !b.ai || !knowsTactic(b, level, 'read')) continue;
-          const d = Math.hypot(b.sx[0] - vx, b.sy[0] - vy);
+          const d = Exact.hypot(b.sx[0] - vx, b.sy[0] - vy);
           if (d > KILL_VIEW) continue;
           const m = remember(b.ai, killer.id, this.time);
           m.kills += 1;
@@ -1966,7 +2044,23 @@
     return 'classic';
   }
 
+  // Names this exact engine: a hash of its own source text, the same in every browser, from disk and
+  // in Node. A recording (#242) only replays with the engine that made it.
+  let ownId = null;
+  function engineId() {
+    if (ownId) return ownId;
+    const text = engine.toString();
+    let a = 2166136261, b = 3339451269;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      a = Math.imul(a ^ c, 16777619);
+      b = Math.imul(b ^ c, 2654435761);
+    }
+    return (ownId = [a, b].map((v) => (v >>> 0).toString(16).padStart(8, '0')).join(''));
+  }
+
   root.WormEngine = {
+    Exact, engineId, BOT_NAMES,
     CFG, SKINS, PICKABLE_SKINS, SAVE_APP_IDS, MIN_BOTS, MAX_BOTS, MODES, modeOf, arenaRadius, giantCount, DIFFICULTY, DIFFICULTIES, difficultyOf, TACTICS, SPECIALS, validateSnapshot, seasonalTheme,
     freshHabits, validHabits, recordHabit, habitBias, habitBoost,
     Game, Worm, botThink, knowsTactic, predictHead, reachPath, reachAt, freedom, radiusFor, lengthFor, foodRadius, angleDiff, TAU,
