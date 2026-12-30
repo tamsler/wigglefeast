@@ -377,7 +377,7 @@
   // The recorded run is over, or the player no longer wants it recorded: nothing may go on with it.
   function endRecording(end) {
     recorder.finish(end, game);
-    if (active) removeKey(RECORD_KEY);
+    if (isActive()) removeKey(RECORD_KEY); // another window that took over may be going on with it
   }
   // Goes on recording a run restored from a save, if it was being recorded.
   function resumeRecording() {
@@ -1739,8 +1739,8 @@
     const { available, full, failed, count, bytes } = recorder.info;
     $('recordStatus').textContent = !available ? 'Recording is not available in this browser.'
       : (count ? `${count.toLocaleString()} recording${count === 1 ? '' : 's'}, ${fmtSize(bytes)}.` : 'No recordings yet.') +
-        (full ? ' Storage for recordings is full: export and delete them to record more.' : failed ? ' The last recording could not be saved.' : '') + recordNote;
-    for (const id of ['exportRecordings', 'deleteRecordings']) $(id).disabled = !available || !count || exporting;
+        (full ? ' Storage for recordings is full: export and delete them to record more.' : failed ? ` The last recording could not be saved${failed === 'room' ? ': the browser has no space left' : ''}.` : '') + recordNote;
+    for (const id of ['exportRecordings', 'deleteRecordings']) $(id).disabled = !available || !(count || full) || exporting;
   };
   syncRecordings();
   for (const b of document.querySelectorAll('#recordPick button')) b.addEventListener('click', () => {
@@ -1804,7 +1804,9 @@
 
   // ---------------------------------------------------------------------------
   // Input
-  const input = { mx: W / 2 + 100, my: H / 2, mouseBoost: false, keyBoost: false, touchBoost: false, buttonBoost: false, left: false, right: false, useMouse: true, touch: false, keyAngle: 0, steerId: null }; // touch: steering by finger, also after it lifts
+  const input = { mx: W / 2 + 100, my: H / 2, mouseBoost: false, keyBoost: false, touchBoost: false, buttonBoost: false, left: false, right: false, useMouse: true, touch: false, keyAngle: 0, steerId: null }; // touch: the last pointer used was a finger or pen
+  // Anywhere on the page: the tap on Play already says it's a touch screen.
+  for (const ev of ['pointerdown', 'pointermove']) window.addEventListener(ev, (e) => { input.touch = e.pointerType !== 'mouse'; }, { capture: true, passive: true });
   // Active pointers by id. Touch: the first finger steers and any second finger boosts;
   // if the steering finger lifts, a remaining finger takes over steering (#20).
   const pointers = new Map();
@@ -1812,7 +1814,7 @@
   function steerWith(id) {
     const p = pointers.get(id);
     input.steerId = id;
-    input.mx = p.x; input.my = p.y; input.useMouse = true; input.touch = true;
+    input.mx = p.x; input.my = p.y; input.useMouse = true;
   }
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -1822,7 +1824,7 @@
     if (e.pointerType !== 'touch') { try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ } }
     if (e.pointerType === 'mouse') {
       if (e.button === 0) input.mouseBoost = true; // only the main button boosts (#30)
-      input.mx = e.clientX; input.my = e.clientY; input.useMouse = true; input.touch = e.pointerType !== 'mouse';
+      input.mx = e.clientX; input.my = e.clientY; input.useMouse = true;
     } else {
       if (input.steerId === null || !pointers.has(input.steerId)) steerWith(e.pointerId);
       input.touchBoost = touchIds().length >= 2;
@@ -1832,7 +1834,7 @@
     const p = pointers.get(e.pointerId);
     if (p) { p.x = e.clientX; p.y = e.clientY; }
     if (e.pointerType === 'mouse' || e.pointerId === input.steerId) {
-      input.mx = e.clientX; input.my = e.clientY; input.useMouse = true; input.touch = e.pointerType !== 'mouse';
+      input.mx = e.clientX; input.my = e.clientY; input.useMouse = true;
     }
     // Pressing or releasing a second mouse button only fires pointermove (#30).
     if (e.pointerType === 'mouse' && pointers.has(e.pointerId)) input.mouseBoost = (e.buttons & 1) !== 0;

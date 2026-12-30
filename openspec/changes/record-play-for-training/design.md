@@ -47,7 +47,7 @@ Every `hypot` call has two arguments, and every `pow` call has a base of zero or
 ### 2. A recorded run starts from a fresh load of its own snapshot
 When a recorded run starts, `main.js` takes the world's snapshot, builds a new `Game` from it with a new seed, and spawns the player there. The recording holds that snapshot, the seed and a copy of the habits.
 
-It costs what a page reload costs today: bots forget grudges and tactic state, and re-plan. The player hasn't spawned yet, so there is nothing for them to notice. The same path serves new worlds, Classic's running world, and resumed runs (where the snapshot is taken after the shield is set, and already holds the player).
+It costs what a page reload costs today: bots forget grudges and what they were doing, such as a hunt, and re-plan. The player hasn't spawned yet, so there is nothing for them to notice. The same path serves new worlds, Classic's running world, and resumed runs (where the snapshot is taken after the shield is set, and already holds the player).
 
 *Alternative:* record from the moment a world is created, menu included. Recordings would grow while nobody plays, and one lost piece would spoil every later run in that world.
 
@@ -65,7 +65,8 @@ IndexedDB database `wormarena.recordings`, with one record per start and one per
 
 - Only the window that owns the session records. Losing the session ends the recording.
 - The limit is 200 MB: about 14 hours with 30 bots and a run a minute, more with longer runs. At the limit recording stops; old recordings are never deleted to make room.
-- Any storage error stops recording for that run and is shown in Settings until a write works again, never as a dialog. The next run is tried again.
+- An export reads one recording at a time and compresses outside the write queue, so a run being recorded is still saved.
+- Any storage error, such as the browser having no space left, stops recording for that run and is shown in Settings until a write works again, never as a dialog. The next run is tried again.
 - Every github.io page of this account shares the database, so its contents are untrusted. The page shows only counts and sizes, set as text.
 
 ### 5. Export format

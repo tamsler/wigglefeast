@@ -196,14 +196,6 @@
         await end;
         return t;
       },
-      async markFull() {
-        const tx = (await open()).transaction('meta', 'readwrite'), end = done(tx), meta = tx.objectStore('meta');
-        const t = clean(await got(meta.get('totals')));
-        t.full = true;
-        meta.put(t, 'totals');
-        await end;
-        return t;
-      },
       async clear() {
         const tx = (await open()).transaction(['starts', 'pieces', 'meta'], 'readwrite');
         for (const s of ['starts', 'pieces', 'meta']) tx.objectStore(s).clear();
@@ -237,7 +229,8 @@
   // the recording and never the run. info is what Settings shows; changed() is called when it changes.
   function create(changed = () => {}) {
     const store = openStore();
-    // failed: the last write didn't work; it stays until one does, or everything is deleted.
+    // full: at CFG.LIMIT, until everything is deleted. failed: the last write didn't work ('room' if the
+    // browser had no space left, else 'error'); the next run is tried again.
     const info = { available: true, count: 0, bytes: 0, full: false, failed: false };
     let live = null; // the recording being made
     let queue = Promise.resolve();
@@ -245,10 +238,10 @@
     // Runs job after everything already queued. Its failure is the caller's; the queue goes on.
     const enqueue = (job) => { const p = queue.then(job); queue = p.catch(() => {}); return p; };
     const refresh = () => enqueue(async () => show({ ...(await store.totals()), available: true })).catch(() => show({ available: false }));
-    const failed = async (err, rec) => {
+    const failed = (err, rec) => {
       if (live === rec) live = null;
       console.warn('Recording stopped:', err);
-      if (err && err.name === 'QuotaExceededError') { try { show(await store.markFull()); } catch { show({ full: true }); } } else show({ failed: true });
+      show({ failed: err && err.name === 'QuotaExceededError' ? 'room' : 'error' });
     };
 
     // Hands the updates so far to the storage, with a checkpoint of the world after them.
@@ -267,7 +260,7 @@
           const t = await store.add(start, piece);
           if (t.full) { L.lost = true; if (live === L) live = null; }
           show({ ...t, available: true, failed: false });
-        } catch (err) { L.lost = true; await failed(err, L); }
+        } catch (err) { L.lost = true; failed(err, L); }
       });
     }
 
@@ -315,20 +308,21 @@
         return enqueue(async () => { await store.clear(); show({ count: 0, bytes: 0, full: false, available: true, failed: false }); });
       },
       // All recordings as one file. Put together one recording at a time, so no single string has to
-      // hold everything. One that can't be read is left out and counted in `skipped`.
-      export: () => enqueue(async () => {
+      // hold everything, and only the reads are queued, so a run being recorded is still saved.
+      // One that can't be read is left out and counted in `skipped`.
+      export: async () => {
         const parts = [`{"app":"wigglefeast","kind":"recordings","v":${FORMAT},"recordings":[`];
         let skipped = 0;
-        for (const id of await store.ids()) {
+        for (const id of await enqueue(store.ids)) {
           let text;
-          try { text = JSON.stringify(encode(await store.read(id))); } catch (err) { console.warn('Unreadable recording:', err); skipped++; continue; }
+          try { text = JSON.stringify(encode(await enqueue(() => store.read(id)))); } catch (err) { console.warn('Unreadable recording:', err); skipped++; continue; }
           parts.push(new Blob([(parts.length > 1 ? ',\n' : '\n') + text]));
         }
         parts.push('\n]}');
         const blob = new Blob(parts, { type: 'application/json' });
         if (typeof CompressionStream === 'undefined') return { blob, ext: 'json', skipped };
         return { blob: await new Response(blob.stream().pipeThrough(new CompressionStream('gzip'))).blob(), ext: 'json.gz', skipped };
-      }),
+      },
       idle: () => queue,
     };
   }

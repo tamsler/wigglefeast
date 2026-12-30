@@ -150,7 +150,7 @@ test('trouble with the storage never touches the run (#242)', async (t) => {
     await page.startRun();
     await play(page, 1.2);
     const i = await info(page);
-    assert.deepEqual([i.live, i.failed, i.count], [false, true, 0]);
+    assert.deepEqual([i.live, i.failed, i.count], [false, 'error', 0]);
     await goesOn();
     await quit(page);
     await page.click('#openSettings');
@@ -166,17 +166,42 @@ test('trouble with the storage never touches the run (#242)', async (t) => {
     assert.match(await status(page), /^1 recording, \d+ KB\.$/, 'the next run is recorded again');
     await page.click('#closeSettings');
   });
-  await t.test('the browser runs out of room', async () => {
+  await t.test('the browser runs out of room, even for the first recording', async () => {
+    await page.click('#openSettings');
+    await page.click('#deleteRecordings');
+    await page.waitFor('window.wigglefeastDebug.recording().count === 0', 'the recordings to be gone');
+    await page.click('#closeSettings');
     await page.eval(`IDBObjectStore.prototype.add = function (v) { const r = window.__add.call(this, v); if (this.name === 'pieces') r.addEventListener('success', () => this.transaction.abort()); return r; };
       window.__error = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, 'error');
       Object.defineProperty(IDBTransaction.prototype, 'error', { configurable: true, get: () => new DOMException('no room', 'QuotaExceededError') }); 0`);
     await page.startRun();
     await play(page, 1.2);
     const i = await info(page);
-    assert.deepEqual([i.live, i.full, i.count], [false, true, 1], 'full, and the earlier recording is kept');
+    assert.deepEqual([i.live, i.failed, i.full, i.count], [false, 'room', false, 0]);
     await goesOn();
     await quit(page);
+    await page.click('#openSettings');
+    await info(page);
+    assert.match(await status(page), /could not be saved: the browser has no space left/);
+    await page.click('#closeSettings');
     await page.eval(`IDBObjectStore.prototype.add = window.__add; Object.defineProperty(IDBTransaction.prototype, 'error', window.__error); 0`);
+    await page.startRun();
+    await play(page, 1.2);
+    await quit(page);
+    const again = await info(page);
+    assert.deepEqual([again.failed, again.count], [false, 1], 'with room again, the next run is recorded');
+  });
+  await t.test('a run is saved while an export is still being prepared', async () => {
+    await page.eval('window.__blob = Response.prototype.blob; Response.prototype.blob = () => new Promise((r) => { window.__release = r; })');
+    await page.click('#openSettings');
+    await page.click('#exportRecordings');
+    await page.waitFor('!!window.__release', 'the export to reach the compression');
+    await page.click('#closeSettings');
+    await page.startRun();
+    await play(page, 1.5);
+    await page.waitFor('window.wigglefeastDebug.recording().count === 2', 'the new run to be saved', 3000);
+    await quit(page);
+    await page.eval(`Response.prototype.blob = window.__blob; window.__release(new Blob(['{}'])); 0`);
   });
   await t.test('no storage at all', async () => {
     await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(window, 'indexedDB', { value: undefined })` });

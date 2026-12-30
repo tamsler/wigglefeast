@@ -59,7 +59,7 @@ Recordings SHALL be written while the run is played, so that closing or crashing
 - **THEN** this window stops recording and keeps what it had recorded
 
 ### Requirement: Recording never disturbs play
-A problem with recording SHALL NOT stop or interrupt a run. When recordings reach the storage limit or can't be written, the game SHALL stop recording, SHALL keep the existing recordings, and SHALL say so in Settings.
+A problem with recording SHALL NOT stop or interrupt a run. When recordings reach the storage limit, the game SHALL stop recording until they are deleted. When a recording can't be written, the game SHALL stop recording that run and SHALL try again with the next one. In both cases it SHALL keep the existing recordings and SHALL say so in Settings.
 
 #### Scenario: Storage limit reached
 - **WHEN** recordings reach the limit during a run

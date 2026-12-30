@@ -148,6 +148,18 @@ test('steering by finger is recorded as touch, also after the finger lifts (#242
   await page.startRun();
   const touch = (type, points) => page.send('Input.dispatchTouchEvent', { type, touchPoints: points });
   await play(page, 0.3);
+  await quit(page);
+  await page.click('#openSettings');
+  await info(page);
+  await page.click('#deleteRecordings');
+  await page.waitFor('window.wigglefeastDebug.recording().count === 0', 'a clean start');
+  await page.click('#closeSettings');
+  // Play is a button, not the arena: tapping it is all the game sees of the finger at first.
+  const [px, py] = await page.eval(`(() => { const b = document.getElementById('play'); b.scrollIntoView(); const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  await touch('touchStart', [{ x: px, y: py }]);
+  await touch('touchEnd', []);
+  await page.waitFor('!!window.__game.player', 'the run to start');
+  await play(page, 0.3);
   await touch('touchStart', [{ x: 200, y: 300 }]);
   await touch('touchMove', [{ x: 260, y: 340 }]);
   await play(page, 0.4);
@@ -157,9 +169,22 @@ test('steering by finger is recorded as touch, also after the finger lifts (#242
   await page.click('#openSettings');
   await info(page);
   const [rec] = (await exportTo(page, dir)).recs, view = viewOf(rec.data);
-  const how = Array.from({ length: rec.data.length / BYTES }, (_, i) => readUpdate(view, i).steering), first = how.indexOf('touch');
-  assert.ok(first > 0 && how.length - first > 40, 'touch from the first finger on');
-  assert.ok(how.slice(first).every((s) => s === 'touch'), how.slice(first).join(' '));
+  const how = Array.from({ length: rec.data.length / BYTES }, (_, i) => readUpdate(view, i).steering);
+  assert.ok(how.length > 40 && how.every((s) => s === 'touch'), how.join(' '));
+});
+
+test('a window that has lost the game leaves the other one its recording (#242)', async (t) => {
+  const page = await open(true);
+  t.after(() => page.close());
+  await page.startRun();
+  await play(page, 0.5);
+  const kept = await page.eval(`(() => {
+    localStorage.setItem('wormarena.session', JSON.stringify({ id: 'other-window', at: Date.now() }));
+    window.__game.kill(window.__game.player, null, 'wall'); // before this window has noticed
+    return localStorage.getItem('wormarena.recording');
+  })()`);
+  assert.ok(kept, 'the note about the run being recorded is still there');
+  assert.equal(await shows(page, 'standby'), true);
 });
 
 test('a recording never goes on in another world (#242)', async (t) => {

@@ -25,7 +25,7 @@ Good to know:
 - **Space:** your input takes about 4.5 MB per hour on a 60 Hz screen, and twice that at 120 Hz. Each run also stores the world it started in: about 0.16 MB with 30 bots and 0.9 MB with 150, so many short runs take more space than a few long ones. With 30 bots and a new run every minute, that is about 14 MB per hour. At 200 MB recording stops; nothing is deleted to make room. Export, then press **Delete recordings**.
 - **An export always contains everything still stored,** so two exports without deleting in between overlap. Use the newest one.
 - **Each browser has its own recordings.** The installed app, another browser and your phone each need their own export.
-- With recording on, the world is reloaded from a snapshot when a run starts or resumes, as when you reopen the game. The only effect is that bots forget their grudges.
+- With recording on, the world is reloaded from a snapshot when a run starts or resumes, as when you reopen the game. Bots then forget what they were doing and remembering, such as a hunt or a grudge, and start afresh.
 
 ### What a recording holds
 
