@@ -733,9 +733,11 @@ test('worms shed only above 2,000,000 mass, at 0.2% of the excess per second (#8
 
 test('above 10,000 worms grow mostly thicker; sizes below are unchanged (#82)', () => {
   // Below 10,000: the curves from before #82.
+  // Equal but for the last digit, where the engine's own pow may differ from Math.pow (#242).
+  const same = (got, want, what) => assert.ok(Math.abs(got - want) <= 1e-14 * want, `${what}: ${got}, want ${want}`);
   for (const m of [15, 100, 1500, 5000, 9999, 10000]) {
-    assert.equal(radiusFor(m), Math.min(62, 9 + 2.2 * Math.pow(m, 0.3)), `radius at ${m}`);
-    assert.equal(lengthFor(m), 40 + 9 * Math.pow(m, 0.72), `length at ${m}`);
+    same(radiusFor(m), Math.min(62, 9 + 2.2 * Math.pow(m, 0.3)), `radius at ${m}`);
+    same(lengthFor(m), 40 + 9 * Math.pow(m, 0.72), `length at ${m}`);
   }
   // Continuous and increasing above it.
   assert.ok(Math.abs(lengthFor(10000.001) - lengthFor(10000)) < 0.01);

@@ -22,6 +22,10 @@ const SECONDS = {
   'tests/browser/bots.test.js': 13,
   'tests/browser/massive.test.js': 10,
   'tests/browser/updates.test.js': 70, // Chrome waits ~60 s before the first update check (#220)
+  'tests/browser/recording.test.js': 45, // plays runs in real time (#242)
+  'tests/browser/recording-settings.test.js': 30,
+  'tests/browser/same-world.test.js': 20, // 90 s worlds in Chrome and in Node (#242)
+  'tests/recorder.test.js': 10,
   'tests/browser/settings.test.js': 40, // Settings screen (#13), includes a 15 s frame-time check
   'tests/browser/eye-view.test.js': 30, // eye view (#225), software WebGL
   'tests/browser/boost.test.js': 5,

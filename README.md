@@ -59,7 +59,9 @@ Bots that read other worms (some on Normal, all on Hard) keep their distance fro
 
 Bots only use what you could see on screen, never your steering input, and treat you like any other worm.
 
-Difficulty and growth numbers live at the top of `engine.js` (`CFG`, `DIFFICULTY`, including each level's tactic shares). `node tools/balance.js` runs headless worlds and reports survival, kills (by the killer's tactic), bot sizes and time per tick for each level; `--set` tries other values without editing the engine (for example `--set hard.tactics.coil=0`). Each report prints its seed; `--seed` replays the same worlds, so two settings can be compared on identical runs.
+The engine has its own `sin`, `cos`, `pow` and so on (`Exact` in `engine.js`), because browsers and Node differ in the last digit of the built-in ones, which is enough to make the same world play out differently. World code must use those, so that a recorded run replays exactly.
+
+Difficulty and growth numbers live near the top of `engine.js` (`CFG`, `DIFFICULTY`, including each level's tactic shares). `node tools/balance.js` runs headless worlds and reports survival, kills (by the killer's tactic), bot sizes and time per tick for each level; `--set` tries other values without editing the engine (for example `--set hard.tactics.coil=0`). Each report prints its seed; `--seed` replays the same worlds, so two settings can be compared on identical runs.
 
 ## Saving
 
@@ -69,19 +71,21 @@ Everything is saved automatically in the browser's `localStorage`, so there's no
 - **Stats** (lifetime totals, best score per difficulty and per mode, top 10 runs, last 50 games) are saved whenever a run ends. Runs in every mode count toward the totals and achievements; each mode also keeps its own best (Classic: peak score, Timed: score when the clock ran out, Survival: longest time). Open them from **Stats & high scores** in the menu.
 - **Your habits** (how you escape a cut-off, which Hard bots learn from) are saved with the world. They stay on the device: exports don't include them, imports leave them alone, and **Reset stats** clears them.
 - **One window at a time:** if the game is open in two tabs or windows (say, the installed app and a browser tab), only one plays and saves. The other shows *"Wigglefeast is open in another window"*; **Play here** asks the active one to save, then continues there with the same run and stats, so neither copy can overwrite the other.
+- **Recordings of your games**, only if you switch on **Record my games** in Settings. They are kept on the device (up to 200 MB) to train bots that play like you; the game never sends them anywhere. Settings shows how many there are and exports or deletes them. Save exports don't include them, and imports and **Reset stats** leave them alone. See [tools/neural/README.md](tools/neural/README.md).
 - **Export / Import** on the stats screen writes everything to a `.json` file and loads it back. Use it as a backup or to move to another browser/computer. Clearing your browser's site data erases the in-browser save.
 
-Storage keys: `wormarena.world`, `wormarena.profile`, `wormarena.settings`, `wormarena.habits` (the prefix predates the rename and is kept so existing saves load).
+Storage keys: `wormarena.world`, `wormarena.profile`, `wormarena.settings`, `wormarena.habits`, and while a run is recorded `wormarena.recording`; recordings are in the IndexedDB database `wormarena.recordings` (the prefix predates the rename and is kept so existing saves load).
 
 ## Files
 
 - `engine.js`: simulation (worms, food, collisions, bot AI). No DOM, so it can run headless in Node.
 - `main.js`: canvas rendering, camera, input, HUD and menus.
 - `eye.js`: the eye view, drawn with WebGL 2.
+- `recorder.js`: records your runs when you ask for it, and replays them exactly. Its replay also runs in Node.
 - `audio.js`: sound effects and music, generated with Web Audio.
 - `index.html`, `style.css`: page and UI.
 - `manifest.webmanifest`, `sw.js`, `icons/`: installable app + offline support and release versioning.
-- `tools/`: `balance.js` (headless balance report), `coil.js` (measures how bots escape a coil) and `make-icons.js` (draws the app icons). Not shipped with the game.
+- `tools/`: `balance.js` (headless balance report), `coil.js` (measures how bots escape a coil), `make-icons.js` (draws the app icons) and `neural/` (checks recordings, and the [guide](tools/neural/README.md) to training bots on them). Not shipped with the game.
 - `tests/`: engine and browser tests (see Tests).
 - `openspec/`: specs and change plans (see Planning).
 
@@ -111,7 +115,7 @@ No dependencies: Node 22+ and Google Chrome (set `CHROME_PATH` if it isn't in th
 
 CI splits the files into five parallel shards balanced by duration: `node tests/shard.js 2/5` runs shard 2 locally. Every file runs in exactly one shard, and a new file needs no setup. Add a slow one to `SECONDS` in `tests/shard.js` to keep the shards even.
 
-- The engine tests run headlessly. `tests/simulation.test.js` runs whole worlds on every difficulty and at 150 bots. `tests/engine.test.js` covers save round trips and save validation, growth and shedding, food and power-ups. `tests/bots.test.js` tests each bot tactic in a hand-built scene, `tests/habits.test.js` learning the player's habits, and `tests/coil.test.js` coil escape. Shared helpers are in `tests/helpers/engine.js`.
+- The engine tests run headlessly. `tests/simulation.test.js` runs whole worlds on every difficulty and at 150 bots. `tests/engine.test.js` covers save round trips and save validation, growth and shedding, food and power-ups. `tests/bots.test.js` tests each bot tactic in a hand-built scene, `tests/habits.test.js` learning the player's habits, and `tests/coil.test.js` coil escape. `tests/exact.test.js` checks the engine's own maths and `tests/recorder.test.js` recordings and their replay. Shared helpers are in `tests/helpers/engine.js`.
 - `tests/browser/` drives headless Chrome through the DevTools protocol:
   - imports and stored-data safety, and one window at a time
   - real keyboard, mouse and touch input, and boosting
@@ -120,6 +124,7 @@ CI splits the files into five parallel shards balanced by duration: `node tests/
   - the minimap, name tags and massive worms
   - frame times at up to 150 bots
   - offline play and the release update flow
+  - recording runs, and that worlds play out identically in Chrome and in Node
 - `tests/release.test.js` checks the release rules: versions only go up and are never reused.
 - `tests/fixtures/save-v1.json` is a real save in the current format; it must keep loading.
 

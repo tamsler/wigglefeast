@@ -105,6 +105,10 @@ async function launch({ width = 1280, height = 800, mobile = false, profile, web
   const tTarget = Date.now() - t0;
   const page = await attach(target.webSocketDebuggerUrl, { width, height, mobile });
   page.port = port;
+  // Without this, exports land in the real Downloads folder. A test that reads one may set its own folder.
+  page.downloads = path.join(userDataDir, 'test-downloads');
+  fs.mkdirSync(page.downloads, { recursive: true });
+  await page.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: page.downloads });
   const launched = Date.now() - t0;
   if (process.env.CHROME_TIMING || launched > 5000) {
     process.stderr.write(`[chrome] launch ${launched}ms (page target at ${tTarget}ms)\n`);
@@ -268,9 +272,12 @@ class Page {
     const target = await (await fetch(`${base}/json/new?about:blank`, { method: 'PUT' })).json();
     const tab = await attach(target.webSocketDebuggerUrl, this.opts);
     tab.port = this.port;
+    tab.downloads = this.downloads;
     tab.close = async () => {
       try { await fetch(`${base}/json/close/${target.id}`, { signal: AbortSignal.timeout(3000) }); } catch { /* already gone */ }
       try { tab.ws.close(); } catch { /* already closed */ }
+      // If the tab had set a download folder, Chrome goes back to the real Downloads when it closes.
+      if (this.ws.readyState === WebSocket.OPEN) await this.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: this.downloads });
     };
     return tab;
   }
