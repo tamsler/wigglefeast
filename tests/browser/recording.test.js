@@ -8,7 +8,7 @@ const path = require('node:path');
 const { serve } = require('../helpers/server');
 const { checkFile, engines } = require('../../tools/neural/replay.js');
 const { readUpdate, viewOf, BYTES } = globalThis.WormRecorder;
-const { sleep, info, shows, open, calm, shortPieces, play, mouse, quit, intoTheWall, exportTo, tempDir } = require('../helpers/recording');
+const { sleep, info, shows, open, calm, startSafe, shortPieces, play, mouse, quit, intoTheWall, exportTo, tempDir } = require('../helpers/recording');
 
 test('runs played in Chrome replay exactly in Node (#242)', async (t) => {
   const page = await open(false), dir = tempDir(t);
@@ -92,16 +92,16 @@ test('runs played in Chrome replay exactly in Node (#242)', async (t) => {
 test('a recording knows how the player saw and steered (#242)', async (t) => {
   const page = await open(true, { webgl: true }), dir = tempDir(t);
   t.after(() => page.close());
-  await page.startRun();
+  await startSafe(page);
   await mouse(page, 700, 300);
-  await play(page, 0.4);
+  await play(page, 0.6);
   await page.press('KeyV');
-  await play(page, 0.4);
+  await play(page, 0.6);
   await page.key('keyDown', 'ArrowRight');
-  await play(page, 0.3);
+  await play(page, 0.4);
   await page.key('keyUp', 'ArrowRight');
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 700, deviceScaleFactor: 1, mobile: false });
-  await play(page, 0.4);
+  await play(page, 0.6);
   await quit(page);
   await page.click('#openSettings');
   await info(page);
@@ -124,7 +124,8 @@ test('a run handed to another window goes on there as the next part (#242)', asy
   const dir = tempDir(t);
   await shortPieces(a);
   await a.startRun();
-  await play(a, 0.8);
+  await play(a, 1.2); // enough for a first piece to be stored
+  await a.press('KeyP'); // it would run on, unprotected, while the other tab opens
   b = await a.newTab();
   await b.goto(server.url);
   await b.send('Page.bringToFront');
@@ -192,7 +193,7 @@ test('a recording never goes on in another world (#242)', async (t) => {
   t.after(() => page.close());
   await shortPieces(page);
   await page.startRun();
-  await play(page, 0.8);
+  await play(page, 1.2); // enough for a first piece to be stored
   // Away in the back/forward cache, while another window ends the recording; then back.
   await page.eval(`(() => {
     window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));

@@ -22,9 +22,10 @@ async function open(record, { url = gameUrl(), settings = {}, ...opts } = {}) {
   await calm(page);
   return page;
 }
-// A new worm is protected for 2.5 s (SPAWN_SHIELD); after that it can run into something at any time. So
-// keep runs that are replayed shorter than that, and start all others with this: the protection stays on.
-// (It isn't part of the recording, which would no longer replay.)
+// A new worm is protected for 2.5 s (SPAWN_SHIELD), one that goes on after a reload for at least 2 s.
+// After that it can run into something at any time, so a run that has to survive is either shorter than
+// that or starts with this, which keeps the protection on. Never use it for a run that is replayed: the
+// change isn't in the recording.
 async function startSafe(page) {
   await page.startRun();
   await page.eval('window.__game.player.shield = 1e5');
