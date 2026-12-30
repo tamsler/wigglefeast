@@ -10,12 +10,12 @@ const BLOCKS = ['body', 'food', 'bigger', 'smaller', 'faceCos', 'faceSin']; // D
 const OWN = ['mass', 'shield', 'speed', 'wall'];
 const INPUTS = BLOCKS.length * DIRS + OWN.length;
 
-// g: the world. w: the worm. halfW, halfH: half the size of the window, in world units.
-function see(E, g, w, halfW, halfH) {
+// g: the world. w: the worm. The window shows the world around (x, y), halfW and halfH to each side.
+function see(E, g, w, { x: vx, y: vy, halfW, halfH }) {
   const { Exact, TAU, angleDiff } = E, STEP = TAU / DIRS;
   const out = new Float32Array(INPUTS), at = (block, k) => block * DIRS + (((k % DIRS) + DIRS) % DIRS);
   const hx = w.sx[0], hy = w.sy[0], far = Math.sqrt(halfW * halfW + halfH * halfH);
-  const inside = (x, y, r) => Math.abs(x - hx) < halfW + r && Math.abs(y - hy) < halfH + r;
+  const inside = (x, y, r) => Math.abs(x - vx) < halfW + r && Math.abs(y - vy) < halfH + r;
   const near = (d) => Math.max(0, 1 - Math.max(0, d) / far);
   const raise = (i, v) => { if (v > out[i]) out[i] = v; };
 
@@ -23,13 +23,13 @@ function see(E, g, w, halfW, halfH) {
   for (let k = 0; k < DIRS; k++) {
     const a = w.angle + k * STEP, c = Exact.cos(a), s = Exact.sin(a), b = hx * c + hy * s;
     const d = -b + Math.sqrt(Math.max(0, b * b - hx * hx - hy * hy + g.R * g.R));
-    if (Math.abs(c * d) < halfW && Math.abs(s * d) < halfH) raise(at(0, k), near(d - w.r));
+    if (inside(hx + c * d, hy + s * d, 0)) raise(at(0, k), near(d - w.r));
   }
 
   // Other worms: their bodies as wide as they are for a head of this size, and their heads.
   const headNear = new Float64Array(DIRS);
   for (const o of g.worms) {
-    if (o === w || o.dead || o.maxX < hx - halfW || o.minX > hx + halfW || o.maxY < hy - halfH || o.minY > hy + halfH) continue;
+    if (o === w || o.dead || o.maxX < vx - halfW || o.minX > vx + halfW || o.maxY < vy - halfH || o.minY > vy + halfH) continue;
     for (let j = 0; j < o.sx.length; j++) {
       const x = o.sx[j], y = o.sy[j];
       if (!inside(x, y, o.r)) continue;
@@ -66,7 +66,8 @@ function see(E, g, w, halfW, halfH) {
   out[own] = Math.min(1, Exact.log10(Math.max(1, w.mass)) / 7);
   out[own + 1] = w.shield > 0 ? 1 : 0;
   out[own + 2] = w.pw.speed > 0 ? 1 : 0;
-  out[own + 3] = near(g.R - Math.sqrt(hx * hx + hy * hy));
+  const middle = Math.sqrt(hx * hx + hy * hy), k = g.R / Math.max(middle, 1); // the nearest point of the wall is k times as far out
+  if (inside(hx * k, hy * k, 0)) out[own + 3] = near(g.R - middle);
   return out;
 }
 

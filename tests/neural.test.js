@@ -27,6 +27,7 @@ function emptyWorld() {
   Object.assign(g, { worms: [], food: [], specials: [], powerups: [] });
   const p = g.spawnPlayer('You', 0);
   Object.assign(p, { angle: 0, shield: 0, mass: 400, r: E.radiusFor(400), sx: [0, -10, -20], sy: [0, 0, 0] });
+  p.updateBounds();
   return { g, p };
 }
 // A worm with its body along the given points, head first.
@@ -36,7 +37,7 @@ function addWorm(g, points, { mass = 200, angle = 0 } = {}) {
   return w;
 }
 const VIEW = [800, 500];
-const look = (g) => see(E, g, g.player, ...VIEW);
+const look = (g, x = g.player.x, y = g.player.y) => see(E, g, g.player, { x, y, halfW: VIEW[0], halfH: VIEW[1] });
 const block = (x, name) => [...x.subarray(BLOCKS.indexOf(name) * DIRS, (BLOCKS.indexOf(name) + 1) * DIRS)];
 const own = (x, name) => x[BLOCKS.length * DIRS + OWN.indexOf(name)];
 const filled = (v) => v.flatMap((q, k) => (q ? [k] : []));
@@ -70,9 +71,12 @@ test('a network sees what is around the worm, in the right direction (#244)', as
   await t.test('the wall', () => {
     const { g, p } = emptyWorld();
     p.sx = p.sx.map((x) => x + g.R - 200);
+    p.updateBounds();
     const wall = filled(block(look(g), 'body'));
     assert.ok(wall.includes(0) && !wall.includes(DIRS / 2), String(wall));
     assert.ok(own(look(g), 'wall') > 0.7);
+    p.sx = p.sx.map((x) => x - 610);
+    assert.equal(own(look(g), 'wall'), 0, 'just outside the window');
   });
   await t.test('it turns with the worm', () => {
     const { g, p } = emptyWorld();
@@ -96,6 +100,8 @@ test('a network sees nothing a player could not, and not what the player is doin
   assert.deepEqual(look(g), before, 'just outside the window');
   out.sx[0] = VIEW[0] - 10; out.updateBounds();
   assert.notDeepEqual(look(g), before, 'and just inside');
+  out.sx[0] = VIEW[0] + 60; out.updateBounds();
+  assert.notDeepEqual(look(g, p.x + 40), before, 'the window is where the camera is, not the head');
   g.worms.pop(); g.food.pop();
   Object.assign(p, { targetAngle: 2, wantBoost: true, boosting: true, turnRate: 3, speed: 500 });
   assert.deepEqual(look(g), before, 'steering, turning and boosting are left out');
@@ -175,6 +181,9 @@ test('recordings that can not be used are left out, with the reason (#244)', asy
   const begun = { ...good, data: good.data.slice(0, 60 * R.BYTES), checks: [[60, 1]], end: null }; // exported during the run
   const both = await fromFiles([write(dir, 'd.json', begun), files[1]], { workers: 0 });
   assert.equal(both.used[0].n, used[0].n, 'the longer one counts');
+  const broken = { ...record({ seconds: 6, input: top, ids: id('good') }), checks: [[360, 1]] };
+  const third = await fromFiles([write(dir, 'e.json', broken), files[1]], { workers: 0 });
+  assert.equal(third.used[0].n, used[0].n, 'unless it can not be used and a shorter one can');
 });
 
 test('prepared examples are kept, and made again when they no longer fit (#244)', async (t) => {
@@ -199,6 +208,31 @@ test('prepared examples are kept, and made again when they no longer fit (#244)'
   fs.appendFileSync(path.join(tools, 'see.js'), '// changed\n');
   assert.deepEqual(make(0), [2, [], sum], 'so are all of them when the code changes');
   assert.equal(fs.readdirSync(dir).length, 2, 'the outdated files are gone');
+});
+
+test('examples show the world where the camera was, which trails the head (#244)', () => {
+  const rec = record({ seconds: 5, input: () => ({ eye: false, boost: false, zoom: 1.6 }) }), e = collect(rec, E);
+  const seen = [];
+  let cam = null, h = 0;
+  R.replay(rec, E, (g, u) => {
+    const p = g.player;
+    if (cam) { const a = 1 - Math.exp(-6 * h); cam.x += (p.x - cam.x) * a; cam.y += (p.y - cam.y) * a; } else cam = { x: p.x, y: p.y };
+    h = u.h;
+    seen.push({ time: g.time, x: see(E, g, p, { ...cam, halfW: 400, halfH: 250 }), centred: see(E, g, p, { x: p.x, y: p.y, halfW: 400, halfH: 250 }) });
+  });
+  const k = 40, at = seen.find((s) => s.time >= seen[0].time + k * EVERY - 1e-9), got = e.x.subarray(k * INPUTS, (k + 1) * INPUTS);
+  got.forEach((v, i) => assert.ok(Math.abs(v - at.x[i]) < 1e-6, `number ${i}`));
+  assert.notDeepEqual(at.x, at.centred, 'it matters');
+});
+
+test('two trainings at once do not get in each other\'s way (#244)', async (t) => {
+  const dir = tempDir(t), kept = path.join(dir, 'kept');
+  const file = write(dir, 'r.json', ...[1, 2, 3, 4].map((i) => record({ seconds: 1, input: top, ids: { run: `run${i}` } })));
+  const both = await Promise.all(Array.from({ length: 4 }, () => fromFiles([file], { dir: kept, workers: 2 })));
+  for (const r of both) assert.deepEqual([r.used.length, r.left], [4, []]);
+  assert.equal(fs.readdirSync(kept).length, 4, 'and nothing is left lying around');
+  fs.writeFileSync(path.join(dir, 'taken'), '');
+  assert.equal((await fromFiles([file], { dir: path.join(dir, 'taken'), workers: 1 })).used.length, 4, 'not being able to keep them is no reason to fail');
 });
 
 // --- the network --------------------------------------------------------------
@@ -235,7 +269,7 @@ test('the network learns a rule, the same way each time, and survives writing an
 
 // --- the verdict --------------------------------------------------------------
 // Made-up examples. rule: the player turns to the side with the food; otherwise at random.
-function madeUp({ runs, each = 200, rule, seed = 1, parts = 1 }) {
+function madeUp({ runs, each = 100, rule, seed = 1, parts = 1 }) {
   const rng = makeRng(seed), out = [];
   for (let r = 0; r < runs; r++) for (let part = 1; part <= parts; part++) {
     const e = { run: `run${r}`, part, mode: 'classic', difficulty: r % 2 ? 'hard' : 'easy', n: each, eye: 0, x: new Float32Array(each * INPUTS), turn: new Float32Array(each), boost: new Uint8Array(each), botTurn: new Float32Array(each), botBoost: new Uint8Array(each), mass: new Float32Array(each).fill(500) };
@@ -262,6 +296,35 @@ test('a run is never on both sides of a split (#244)', () => {
   const others = groups.slice(1).flat(), passes = judging.choosePasses(d, others, 3);
   for (let i = 0; i < d.n; i++) if (groups[0].includes(d.run[i])) d.turn[i] = -d.turn[i];
   assert.equal(judging.choosePasses(d, others, 3), passes);
+});
+
+test('nothing about the tested runs reaches the training (#244)', async () => {
+  // Every run has its own sign, and always the same turn. The sign says nothing about other runs, so
+  // only a network that has seen a run can do well on it.
+  const turns = [1, -1, 1, -1, -1, 1, -1, 1, 1, -1], parts = madeUp({ runs: 10, each: 60, rule: true });
+  parts.forEach((p, r) => { p.x.fill(0); for (let i = 0; i < p.n; i++) { p.x[i * INPUTS + 2 + 2 * r + (r > 6 ? 1 : 0)] = 1; p.turn[i] = turns[r]; } });
+  const r = await judging.judge(parts, { bar: quick });
+  assert.ok(r.heading.value < 40 && r.sides.value < 25, // about 100 and 50 with a leak
+    JSON.stringify([r.heading, r.sides]));
+  // How long to train and how often each turn comes are the same, whatever the tested runs hold.
+  const d = judging.gather(madeUp({ runs: 6, each: 250, rule: true })), job = { d, runs: [1, 2, 3, 4], test: [0, 5], seed: 1 };
+  const rng = makeRng(5);
+  for (let i = 0; i < d.n; i++) if (![0, 5].includes(d.run[i])) d.turn[i] = [0, 1, -1][Math.floor(rng() * 3)]; // only the tested runs follow a rule
+  const passes = judging.choosePasses(d, job.runs, 1);
+  assert.notEqual(judging.choosePasses(d, [...job.runs, ...job.test], 1), passes, 'they would change the answer');
+  assert.equal(judging.work(job).passes, passes);
+  for (let i = 0; i < d.n; i++) d.turn[i] = [0, 5].includes(d.run[i]) ? 1 : 0;
+  const { overall, bySize } = judging.work(job), never = 1 / (1000 + network.CLASSES); // 1000 examples to learn from, none with this turn
+  assert.ok(overall.every((v) => Math.abs(v + Math.log(never)) < 1e-9), String(overall[0]));
+  assert.ok(bySize.every((v) => Math.abs(v + Math.log((20 * never) / 1020)) < 1e-9), String(bySize[0]));
+});
+
+test('the range comes from drawing whole runs anew (#244)', () => {
+  const runs = [1, 2, 3, 4, 5, 6].map((v) => ({ n: 10, loss: v, overall: 10, bySize: 11, sharp: 10, side: 5 + v / 2, bot: 5, boost: 0, usualBoost: 0 }));
+  const of = (s) => s.loss, mixed = judging.range(runs, of), same = judging.range(runs.map(() => runs[0]), of);
+  assert.equal(mixed.value, 21);
+  assert.ok(mixed.lo < 17 && mixed.lo >= 6 && mixed.hi > 25 && mixed.hi <= 36, JSON.stringify(mixed));
+  assert.deepEqual(same, { value: 6, lo: 6, hi: 6 });
 });
 
 test('the network and the bot are scored by the same rule (#244)', () => {
@@ -291,6 +354,13 @@ test('a rule is found, and none is made up (#244)', async (t) => {
     assert.equal(r.verdict, 'go on', JSON.stringify([r.heading, r.sides]));
     assert.ok(r.sides.value > 35 && r.shares.length === 3);
     assert.deepEqual(r.bySettings.map(([k]) => k), ['classic, easy', 'classic, hard']);
+  });
+  await t.test('a rule that the bot knows too', async () => {
+    const parts = madeUp({ runs: 12, rule: true });
+    for (const p of parts) p.botTurn = Float32Array.from(p.turn);
+    const r = await judging.judge(parts, { bar: quick });
+    assert.equal(r.all.bot, r.all.sharp, 'the bot is always right');
+    assert.ok(r.sides.value <= 0 && r.verdict === 'stop', JSON.stringify(r.sides));
   });
   await t.test('no rule', async () => {
     for (const seed of [2, 3]) assert.notEqual((await judging.judge(madeUp({ runs: 12, rule: false, seed }), { bar: quick })).verdict, 'go on');

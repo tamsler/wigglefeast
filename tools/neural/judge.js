@@ -14,6 +14,7 @@ const BAR = {
 const SHARP = 0.55; // a turn of more than this within AHEAD is a sharp one
 const STRAIGHT = 0.05; // an answer this close to straight ahead takes no side
 const GROUPS = 5, MAX_PASSES = 20, PATIENCE = 4, USUAL_PASSES = 6;
+const STARTS = 3; // networks with different random starts for each test; their scores are averaged
 const SHARES = [0.25, 0.5, 1]; // of the runs to train on, to see whether more of them help
 
 // The same rule for the network and the bot: 1 for the right side, 0 for the wrong one, half for neither.
@@ -88,17 +89,18 @@ function frequencies(d, list) {
 // A worker's job. With `test`: trains on some runs and answers for others. Without: trains on all.
 function work({ d, runs, test, seed, passes }) {
   const count = passes || choosePasses(d, runs, seed);
-  const net = train(toTrain(d, runs), { inputs: INPUTS, passes: count, seed });
-  if (!test) return { net, passes: count };
+  const examples = toTrain(d, runs), start = (k) => train(examples, { inputs: INPUTS, passes: count, seed: seed + 1000 * k });
+  if (!test) return { net: start(0), passes: count };
+  const nets = Array.from({ length: STARTS }, (_, k) => start(k)), mean = (list) => list.reduce((s, v) => s + v, 0) / list.length;
   const usual = frequencies(d, ofRuns(d, runs)), list = ofRuns(d, test);
   const out = { list, passes: count, loss: [], overall: [], bySize: [], side: [], boost: [], usualBoost: [] };
   for (const i of list) {
-    const a = answer(net, xOf(d, i)), c = classOf(d.turn[i]);
-    out.loss.push(-Math.log(Math.max(1e-12, a.turns[c])));
+    const said = nets.map((net) => answer(net, xOf(d, i))), c = classOf(d.turn[i]);
+    out.loss.push(mean(said.map((a) => -Math.log(Math.max(1e-12, a.turns[c])))));
     out.overall.push(-Math.log(usual.overall[c]));
     out.bySize.push(-Math.log(usual.bySize[sizeOf(d.mass[i])][c]));
-    out.side.push(sideScore(a.turn, d.turn[i]));
-    out.boost.push((a.boost > 0.5 ? 1 : 0) === d.boost[i] ? 1 : 0);
+    out.side.push(mean(said.map((a) => sideScore(a.turn, d.turn[i]))));
+    out.boost.push(mean(said.map((a) => ((a.boost > 0.5 ? 1 : 0) === d.boost[i] ? 1 : 0))));
     out.usualBoost.push(usual.boost === d.boost[i] ? 1 : 0);
   }
   return out;
@@ -152,7 +154,7 @@ async function judge(parts, { workers, bar = BAR, log = () => {} } = {}) {
       counts.add(count);
     }
   });
-  log(`Training ${jobs.filter((j) => !j.again).length + 1} networks ...`);
+  log('Training ...');
   const fresh = jobs.filter((j) => !j.again), results = await run(__filename, fresh.map((j) => j.job), workers);
   fresh.forEach((j, i) => { j.result = results[i]; });
   const testedWith = (share) => jobs.filter((j) => j.share === share).map((j) => j.result);

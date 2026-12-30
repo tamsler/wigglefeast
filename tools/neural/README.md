@@ -82,9 +82,9 @@ Recordings: 3 used, 0 left out
 Data: 3 runs, 17:48 of play, 10682 examples
 
 On runs it has never seen:
-  Heading in 0.5 s: loss 2.235, frequencies 2.456: 9.0% lower (range 7.6 to 11.1)
-  Sharp turns: right side  68%, Hard bot  61%, of 2618: 6.9 points better (range 5.4 to 9.0)
-  Boost: right 38%, always the usual answer 22%
+  Heading in 0.5 s: loss 2.216, frequencies 2.456: 9.8% lower (range 8.5 to 11.8)
+  Sharp turns: right side  68%, Hard bot  61%, of 2618: 6.8 points better (range 5.2 to 9.1)
+  Boost: right 39%, always the usual answer 22%
 ...
 Verdict: RECORD MORE (too little to judge yet: it takes at least 10 runs and 60 minutes)
 ```
@@ -121,7 +121,9 @@ Choices worth knowing:
 
 - **Only what you could see.** Nothing outside your window counts. Bots must not get information a player doesn't have.
 - **Not what you are doing.** The network isn't told your current steering, turning or boosting. It would learn to go on as before, which predicts well and plays badly.
+- **As the camera shows it.** The game's camera trails the worm a little, so you see less of what lies ahead than of what lies behind. The examples follow the same camera.
 - **Whole runs are held back.** Neighbouring moments are nearly identical, so holding back single moments would make a network that only memorises look good. The runs are split into five groups, and each group is predicted by a network that never saw it. The network that is saved has learned from all of them.
+- **Three networks for every test,** with different random starts. Their scores are averaged, so that luck matters less.
 - **Every example is used twice,** once mirrored.
 - **Eye view is left out for now.** There the target heading is always just beside the current one, and you see something else.
 - **The same recordings give the same network,** with the same version of Node.

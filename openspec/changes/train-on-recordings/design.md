@@ -37,7 +37,7 @@ The last 0.5 s of a recording has no answer and is left out.
 *Alternatives:* 0.3 s and 1 s also worked in the prototype. 1 s has more to learn, but is a long time for a worm to follow one plan. The value is one constant.
 
 ### 2. What the network sees
-For each of 32 directions around the head, relative to the heading, and only inside the window as recorded (its size and the zoom):
+For each of 32 directions around the head, relative to the heading, and only inside the window as recorded (its size and the zoom, with the page's camera, which trails the head a little):
 - distance to the nearest body or the wall
 - food, counting more the nearer it is
 - the nearest head bigger than the player's, and the nearest smaller one
@@ -46,7 +46,7 @@ For each of 32 directions around the head, relative to the heading, and only ins
 Plus own mass, shield, speed power-up and distance to the wall. That is 196 numbers.
 
 - **Not included: the player's current steering, turning and boosting.** A network that sees them learns "go on as before". That scores well in a test and is useless in a bot.
-- This lives in `see.js`, takes a world, a worm and a window size, has no access to the DOM, and uses the engine's `Exact` math. Bots can use the same code later, with the window of a typical player.
+- This lives in `see.js`, takes a world, a worm and the part of the world the window shows, has no access to the DOM, and uses the engine's `Exact` math. Bots can use the same code later, with the window of a typical player.
 - Each example is also used mirrored, left for right, which doubles the data. The sine changes its sign.
 
 ### 3. The network
@@ -55,7 +55,7 @@ Two hidden layers (48 and 32), trained with Adam, in plain JavaScript with its o
 `Math.exp` and the like can differ in the last digit between versions of Node, so "repeatable" is promised for one version of Node only. The game will later only *run* a network, with `Exact`.
 
 ### 4. Judging it
-Runs are split into five groups. Each group is predicted by a network trained on the other four, so every run is tested once and none is tested by a network that saw it. How long to train is chosen by holding back one more group from the training runs, never by looking at the tested ones. The final network is then trained on all runs.
+Runs are split into five groups. Each group is predicted by a network trained on the other four, so every run is tested once and none is tested by a network that saw it. How long to train is chosen by holding back a quarter of the training runs, never by looking at the tested ones. For every test, three networks with different random starts are trained and their scores averaged: with one, the lower end of the range on the three real games moved by more than a point with the start. The final network is then trained on all runs.
 
 The bar is fixed here, before there are results. The range is the 90% range from resampling whole runs:
 
