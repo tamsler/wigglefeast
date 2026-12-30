@@ -105,7 +105,8 @@ What the network sees was chosen by trying variants on 21 games, and the best on
 - **Games started before 2026-12-30 22:00 UTC** are used for training only. The date is `SINCE` in `judge.js`.
 - **Newer games decide the verdict,** in fixed steps, oldest first. The first verdict comes when there are 10 new runs with 60 minutes of play, and the next one after another 10 runs and 60 minutes. Each new run is judged by networks that learned from the old runs and the other new ones, never from that run itself.
 - **In between, the report only counts them.** It doesn't show how the network does on them, so that nobody can stop recording at a lucky moment. Until the first verdict, it shows the results on the old games instead, marked as not counting.
-- **Give the command all your recordings each time.** The steps are worked out from the files alone, so a missing file changes them.
+- **Give the command all your recordings each time.** The steps are worked out from the files alone, so a missing file changes them, and so does a recording that can't be used this time but could before, or the other way round.
+- **Finish a run before you export.** If you resume a run after a verdict, the new part waits for the next one. But a recording that was exported halfway and again when it was longer replaces the shorter one, even in a verdict that was already given.
 - **If you change the network because of what a verdict shows,** move the date to that day. From then on, those games are no longer a fair test.
 
 ### The verdict
@@ -132,7 +133,7 @@ Ten times per second of play, the network answers one question: *given what is a
 2. **What happens inside.** The numbers go through two layers, of 48 and 32 "neurons". A neuron multiplies each of its inputs by a **weight**, adds everything up, and passes the sum on if it is above zero. A weight says how much an input matters, and in which direction. Nobody decides what a neuron stands for; that comes out of the training.
 3. **What comes out: 16 numbers.** Fifteen are the chances of fifteen turns, from hard left through straight ahead to hard right. The last is the chance that you boost.
 
-All its knowledge is in its 16,160 weights. At first they are random, and so are its answers. **Training** goes through your games again and again, in random order: the network answers, the answer is compared with what you really did, and every weight is moved a tiny bit in the direction that would have made the answer better. After several passes over tens of thousands of moments, the weights hold your habits. There is no rule such as "avoid walls" anywhere; if it avoids them, it is because you do.
+All its knowledge is in 16,160 numbers: the weights, and one amount for each neuron that is always added. At first the weights are random, and so are its answers. **Training** goes through your games again and again, in random order: the network answers, the answer is compared with what you really did, and every number is moved a tiny bit in the direction that would have made the answer better. After several passes over tens of thousands of moments, the weights hold your habits. There is no rule such as "avoid walls" anywhere; if it avoids them, it is because you do.
 
 With too many passes, a network starts to learn single moments by heart instead of habits. So some of the training games are held back to find out when to stop.
 

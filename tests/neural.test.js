@@ -417,7 +417,7 @@ test('the verdict follows the bar (#244)', () => {
 const results = ({ heading, sides, sums, shares, bySettings, bySize, counted, verdict, why }) => ({ heading, sides, sums, shares, bySettings, bySize, counted, verdict, why });
 
 test('new runs are counted in steps, oldest first (#245)', () => {
-  const ids = (list) => list.map((r) => r.run), long = 6000; // examples in ten minutes
+  const ids = (list) => list.map((p) => `${p.run}/${p.part}`), long = 6000; // examples in ten minutes
   const parts = (n, o = {}) => Array.from({ length: n }, (_, i) => ({ run: `${o.name || 'new'}${i}`, part: 1, n: o.n || long, date: judging.SINCE + (o.from || 0) + i }));
   const amounts = (list) => { const s = judging.sortOut(list); return [s.old.length, s.counted.length, s.waiting.length]; };
   assert.deepEqual(amounts([...parts(3, { name: 'old', from: -3 }), ...parts(9)]), [3, 0, 9], 'the day itself is new, a moment before is old');
@@ -428,10 +428,17 @@ test('new runs are counted in steps, oldest first (#245)', () => {
   assert.deepEqual(amounts(parts(35, { n: long / 5 })), [0, 30, 5]);
   assert.deepEqual(amounts([...parts(60, { name: 'old', from: -60 })]), [60, 0, 0], 'old runs never count');
   const mixed = parts(12).reverse();
-  assert.deepEqual(ids(judging.sortOut(mixed).waiting), ['new10', 'new11'], 'in the order they were played, not listed');
-  const resumed = [{ run: 'long', part: 2, n: 5, date: judging.SINCE + 5 }, { run: 'long', part: 1, n: 5, date: judging.SINCE - 5 }];
-  const { old } = judging.sortOut(resumed);
-  assert.deepEqual([ids(old), old[0].parts.map((p) => p.part)], [['long'], [1, 2]], 'a run belongs to the day it began');
+  assert.deepEqual(ids(judging.sortOut(mixed).waiting), ['new10/1', 'new11/1'], 'in the order they were played, not listed');
+  // Runs that were resumed.
+  const later = (run, days, n = long) => ({ run, part: 2, n, date: judging.SINCE + days * 86400e3 });
+  const sorted = (list) => { const s = judging.sortOut(list); return [s.old, s.counted, s.waiting, s.aside].map((l) => l.length); };
+  assert.deepEqual(sorted([...parts(10), later('new3', 1)]), [0, 10, 1, 0], 'after the step: it waits');
+  assert.deepEqual(sorted([...parts(9), later('new3', 1), later('new4', 1)]), [0, 0, 11, 0], 'and is not another run');
+  assert.deepEqual(sorted([...parts(10), later('new3', 1), ...parts(9, { name: 'more', from: 2 * 86400e3 })]), [0, 10, 10, 0], 'nor in the next step');
+  assert.deepEqual(sorted([...parts(10), later('new3', 1), ...parts(10, { name: 'more', from: 2 * 86400e3 })]), [0, 21, 0, 0]);
+  const twelve = parts(12, { n: long / 2 }); // 12 runs make 60 minutes
+  assert.deepEqual([sorted(twelve), sorted([...twelve, later('new3', 1, 5 * long)])], [[0, 12, 0, 0], [0, 12, 1, 0]], 'a counted run never goes back to waiting');
+  assert.deepEqual(sorted([...parts(2, { name: 'old', from: -9 }), later('old1', 1), ...parts(3)]), [2, 0, 3, 1], 'added to an old run: neither old nor new');
 });
 
 test('only new runs count for the verdict, and old ones are trained on (#245)', async () => {
@@ -460,6 +467,11 @@ test('no peeking at new runs before the next step (#245)', async () => {
   const more = await judging.judge([...next(false, 4), ...old, ...first], { bar });
   assert.deepEqual(results(more), results(step), 'the verdict and its numbers stay the same');
   assert.equal(more.waiting.runs, 3);
+  // Nor when a run that was counted, or an old one, is resumed later.
+  const resume = (p, seed) => ({ ...madeUp({ runs: 1, each: 30, rule: false, seed, from: 900 })[0], run: p.run, part: 2 });
+  const resumed = await judging.judge([resume(first[4], 8), resume(old[2], 9), ...old, ...first], { bar });
+  assert.deepEqual(results(resumed), results(step), 'resumed runs change nothing either');
+  assert.deepEqual([resumed.waiting.runs, resumed.waiting.examples, resumed.missing.runs, resumed.all.runs, resumed.all.examples], [0, 30, 10, 15, 510]);
   const onlyNew = await judging.judge(next(true, 3), { bar });
   assert.deepEqual([onlyNew.judged, onlyNew.sums, onlyNew.heading, onlyNew.sides], [false, undefined, undefined, undefined]);
   // Nor in the report.

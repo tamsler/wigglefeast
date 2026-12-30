@@ -49,6 +49,8 @@ The date is the one in the recording, taken from the clock of the device that pl
 ### 4. No peeking
 The new runs are judged in fixed steps, oldest first. The first step is complete at 10 runs and 60 minutes, the next after another 10 runs and 60 minutes, and so on. The verdict uses every run up to the last complete step. Runs after it are only counted: `judge.js` doesn't compute a result for them and doesn't train on them for the verdict, so the verdict stays the same until the next step. This way nobody can stop recording at a lucky moment. The steps follow from the recordings alone, so the tool has nothing to remember.
 
+A run can be resumed after a step is complete. The steps therefore go by the date of each recorded part: a part added later waits for the next step, where it is grouped with the rest of its run and doesn't count as another run. A part added to an old run after the date is neither old nor new, so it is only used for the networks that are saved. What can't be told from the files is a recording that was exported before it was finished; the guide says to finish runs first.
+
 Before the first step, the report shows the older games instead, under the heading "Games used to design the network (doesn't count)".
 
 Several steps still give luck several chances, but far fewer than looking after every game. The network must not be changed because of what a step shows; if it is, the date moves to that day.

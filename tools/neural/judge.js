@@ -31,22 +31,24 @@ const shuffled = (list, rng) => { const a = [...list]; for (let i = a.length - 1
 
 const count = (parts) => parts.reduce((s, p) => s + p.n, 0), minutesOf = (n) => (n * EVERY) / 60;
 
-// Sorts the parts by what their run is for. old: from before SINCE. counted: new runs up to the last
-// complete step, which the verdict is about. waiting: the new runs after it. Each step takes BAR.runs
-// more runs and BAR.minutes more play, oldest first, so that nobody can stop at a lucky moment.
+const runsOf = (parts) => new Set(parts.map((p) => p.run));
+const moreRuns = (parts, known) => { const seen = runsOf(known); return [...runsOf(parts)].filter((r) => !seen.has(r)).length; }; // how many runs that are not in known
+
+// Sorts the parts by what they are for. old: from before SINCE. counted: of new runs, up to the last
+// complete step; the verdict is about these. waiting: of new runs, after that step. aside: what was added
+// to an old run later, which is neither. Each step takes BAR.runs more runs and BAR.minutes more play,
+// oldest first, so that nobody can stop at a lucky moment. A run may be resumed days later: that part
+// waits for the next step, so that a verdict once given stays the same.
 function sortOut(parts, bar = BAR) {
-  const byRun = new Map();
-  for (const p of parts) byRun.set(p.run, [...(byRun.get(p.run) || []), p]);
-  const runs = [...byRun.values()].map((list) => ({ parts: list.sort((a, b) => a.part - b.part), run: list[0].run, date: Math.min(...list.map((p) => p.date)) }))
-    .sort((a, b) => a.date - b.date || (a.run < b.run ? -1 : 1));
-  const old = [], counted = [];
+  const sorted = [...parts].sort((a, b) => a.date - b.date || (a.run < b.run ? -1 : a.run > b.run ? 1 : a.part - b.part));
+  const old = sorted.filter((p) => p.date < SINCE), begunBefore = runsOf(old), counted = [], aside = [];
   let waiting = [];
-  for (const r of runs) {
-    if (r.date < SINCE) { old.push(r); continue; }
-    waiting.push(r);
-    if (waiting.length >= bar.runs && minutesOf(count(waiting.flatMap((w) => w.parts))) >= bar.minutes) { counted.push(...waiting); waiting = []; }
+  for (const p of sorted.slice(old.length)) {
+    if (begunBefore.has(p.run)) { aside.push(p); continue; }
+    waiting.push(p);
+    if (moreRuns(waiting, counted) >= bar.runs && minutesOf(count(waiting)) >= bar.minutes) { counted.push(...waiting); waiting = []; }
   }
-  return { old, counted, waiting };
+  return { old, counted, waiting, aside };
 }
 
 // All examples in shared memory, so that every worker can read them without a copy. run: the index of
@@ -171,11 +173,11 @@ function decide({ runs, minutes, heading, sides }, bar = BAR) {
 // all runs. The results are those of the new runs that count or, before the first step is complete, of
 // the older runs. There are never any for the runs that wait for the next step.
 async function judge(parts, { workers, bar = BAR, log = () => {} } = {}) {
-  const { old, counted, waiting } = sortOut(parts, bar), counts = counted.length > 0;
-  // In this order, so that the runs that wait change nothing for the others.
-  const sorted = [...old, ...counted, ...waiting].flatMap((r) => r.parts), d = gather(sorted), all = d.runs.map((_, i) => i);
-  const tested = counts ? all.slice(old.length, old.length + counted.length) : all.slice(0, old.length), always = counts ? all.slice(0, old.length) : [];
-  const amount = (list) => { const n = count(list.flatMap((r) => r.parts)); return { runs: list.length, minutes: minutesOf(n), examples: n }; };
+  const { old, counted, waiting, aside } = sortOut(parts, bar), counts = counted.length > 0;
+  // What waits isn't in here at all, so it can't change anything about the results.
+  const known = [...old, ...counted], d = gather(known), begin = counts ? runsOf(old).size : 0;
+  const always = d.runs.map((_, i) => i).slice(0, begin), tested = d.runs.map((_, i) => i).slice(begin);
+  const amount = (list, before = []) => ({ runs: moreRuns(list, before), minutes: minutesOf(count(list)), examples: count(list) });
   const groups = groupRuns(d, tested), shared = { ...d, part: null }, jobs = [];
   if (groups.length > 1) groups.forEach((test, g) => {
     const others = shuffled([...always, ...groups.flatMap((runs, k) => (k === g ? [] : runs))], makeRng(g + 1));
@@ -191,10 +193,11 @@ async function judge(parts, { workers, bar = BAR, log = () => {} } = {}) {
   fresh.forEach((j, i) => { j.result = results[i]; });
   const testedWith = (share) => jobs.filter((j) => j.share === share).map((j) => j.result);
   const passes = fresh.filter((j) => j.share === 1).map((j) => j.result.passes).sort((a, b) => a - b);
-  const last = await run(__filename, Array.from({ length: STARTS }, (_, k) => ({ d: shared, runs: all, seed: 1 + 1000 * k, passes: passes[passes.length >> 1] || USUAL_PASSES })), workers);
+  const whole = gather([...known, ...waiting, ...aside]), everything = { d: { ...whole, part: null }, runs: whole.runs.map((_, i) => i) };
+  const last = await run(__filename, Array.from({ length: STARTS }, (_, k) => ({ ...everything, seed: 1 + 1000 * k, passes: passes[passes.length >> 1] || USUAL_PASSES })), workers);
 
-  const wait = amount(waiting), out = {
-    all: amount([...old, ...counted, ...waiting]), old: amount(old), counted: amount(counted), waiting: wait,
+  const wait = amount(waiting, counted), out = {
+    all: amount(parts), old: amount(old), counted: amount(counted), waiting: wait,
     missing: { runs: Math.max(0, bar.runs - wait.runs), minutes: Math.max(0, bar.minutes - wait.minutes) }, // for the next step
     nets: last.map((r) => r.net), passes: last[0].passes, judged: jobs.length > 0, counts,
   };
@@ -209,7 +212,7 @@ async function judge(parts, { workers, bar = BAR, log = () => {} } = {}) {
     return { share, heading: headingGain(s), sides: sidesGain(s) };
   });
   const by = (keyOf) => [...tally(d, testedWith(1), keyOf).entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
-  out.bySettings = by((i) => { const p = sorted[d.part[i]]; return `${p.mode}, ${p.difficulty}`; });
+  out.bySettings = by((i) => { const p = known[d.part[i]]; return `${p.mode}, ${p.difficulty}`; });
   out.bySize = by((i) => sizeOf(d.mass[i])).map(([k, s]) => [SIZES[k], s]);
   return Object.assign(out, decide({ ...out.counted, heading: out.heading, sides: out.sides }, bar)); // without counted runs, always to record more
 }

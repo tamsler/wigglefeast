@@ -20,6 +20,10 @@ New runs SHALL be judged in fixed steps, in the order they were recorded. The fi
 - **WHEN** the first step is complete and 3 more runs are added
 - **THEN** the verdict and its numbers stay the same, and the report counts the 3 runs towards the next step
 
+#### Scenario: A run is resumed after the verdict
+- **WHEN** the first step is complete and one of its runs is then resumed
+- **THEN** the verdict and its numbers stay the same, and the new part waits for the next step without counting as another run
+
 ### Requirement: No peeking
 For new runs after the last complete step, the report SHALL only say how many runs and minutes there are and how many are missing for the next step. It SHALL NOT show how the network does on them. It MAY show results on the older runs, marked as not counting.
 
