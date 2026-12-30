@@ -34,7 +34,7 @@
 
 - [x] 6.1 Add the acceptance test: in Chrome, through the real page, record a run that ends in death, a second run in the same Classic world that is quit, and a run that is reloaded and resumed; export, and replay the file in Node with the tool. Verify that every checkpoint matches.
 - [x] 6.2 Set `VERSION` in `sw.js` to 1.39.0 and add the new test files to `SECONDS` in `tests/shard.js`. Verify with `.github/scripts/check-version.sh origin/main` and `tests/release.test.js`.
-- [ ] 6.3 Run `node --test "tests/**/*.test.js"`, as the five shards at the same time. Verify that every test passes.
+- [x] 6.3 Run `node --test "tests/**/*.test.js"`, as the five shards at the same time. Verify that every test passes.
 - [ ] 6.4 Check by hand on a touch phone: switch recording on, play a run, and export. Verify that the file replays on the Mac with every checkpoint matching.
 
 ## Workflow follow-up
