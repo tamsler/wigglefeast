@@ -47,7 +47,7 @@ Their chances for each turn and for a boost are averaged, and the answer is take
 The date is the one in the recording, taken from the clock of the device that played it.
 
 ### 4. No peeking
-The new runs are judged in fixed steps, oldest first. The first step is complete at 10 runs and 60 minutes, the next at 20 runs and 120 minutes, and so on. The verdict uses every run up to the last complete step. Runs after it are only counted: `judge.js` doesn't compute a result for them and doesn't train on them for the verdict, so the verdict stays the same until the next step. This way nobody can stop recording at a lucky moment. The steps follow from the recordings alone, so the tool has nothing to remember.
+The new runs are judged in fixed steps, oldest first. The first step is complete at 10 runs and 60 minutes, the next after another 10 runs and 60 minutes, and so on. The verdict uses every run up to the last complete step. Runs after it are only counted: `judge.js` doesn't compute a result for them and doesn't train on them for the verdict, so the verdict stays the same until the next step. This way nobody can stop recording at a lucky moment. The steps follow from the recordings alone, so the tool has nothing to remember.
 
 Before the first step, the report shows the older games instead, under the heading "Games used to design the network (doesn't count)".
 

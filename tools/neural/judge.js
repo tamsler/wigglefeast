@@ -1,4 +1,5 @@
-// Trains networks on recorded play and judges them on runs they have never seen (#244).
+// Trains networks on recorded play and judges them on runs they have never seen (#244). Only runs
+// recorded after the network was designed count for the verdict (#245).
 const { EVERY } = require('./examples.js');
 const { INPUTS, mirror } = require('./see.js');
 const { CLASSES, classOf, train, answer } = require('./network.js');
@@ -7,14 +8,18 @@ const { run, serve } = require('./pool.js');
 
 // The bar for the verdict, fixed before there were results. Changing it takes a pull request.
 const BAR = {
-  runs: 10, minutes: 60, // less than this is too little to judge
+  runs: 10, minutes: 60, // of new play for each step; less than one step is too little to judge
   heading: 2, // percent: how much lower the loss must be than that of the frequencies
   sides: 5, sidesMean: 10, // points: how much more often the right side than a Hard bot, for the whole range and on average
 };
+// When the network was designed. What it sees was chosen by its results on older runs, so those say too
+// much good about it: they are only trained on. Whoever changes the network because of its results on
+// newer runs has to move this to that day.
+const SINCE = Date.UTC(2026, 11, 30, 22);
 const SHARP = 0.55; // a turn of more than this within AHEAD is a sharp one
 const STRAIGHT = 0.05; // an answer this close to straight ahead takes no side
 const GROUPS = 5, MAX_PASSES = 20, PATIENCE = 4, USUAL_PASSES = 6;
-const STARTS = 3; // networks with different random starts for each test; their scores are averaged
+const STARTS = 3; // networks with different random starts that answer together
 const SHARES = [0.25, 0.5, 1]; // of the runs to train on, to see whether more of them help
 
 // The same rule for the network and the bot: 1 for the right side, 0 for the wrong one, half for neither.
@@ -24,10 +29,30 @@ const SIZES = ['under 100', '100 to 1,000', '1,000 to 10,000', '10,000 to 100,00
 
 const shuffled = (list, rng) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
+const count = (parts) => parts.reduce((s, p) => s + p.n, 0), minutesOf = (n) => (n * EVERY) / 60;
+
+// Sorts the parts by what their run is for. old: from before SINCE. counted: new runs up to the last
+// complete step, which the verdict is about. waiting: the new runs after it. Each step takes BAR.runs
+// more runs and BAR.minutes more play, oldest first, so that nobody can stop at a lucky moment.
+function sortOut(parts, bar = BAR) {
+  const byRun = new Map();
+  for (const p of parts) byRun.set(p.run, [...(byRun.get(p.run) || []), p]);
+  const runs = [...byRun.values()].map((list) => ({ parts: list.sort((a, b) => a.part - b.part), run: list[0].run, date: Math.min(...list.map((p) => p.date)) }))
+    .sort((a, b) => a.date - b.date || (a.run < b.run ? -1 : 1));
+  const old = [], counted = [];
+  let waiting = [];
+  for (const r of runs) {
+    if (r.date < SINCE) { old.push(r); continue; }
+    waiting.push(r);
+    if (waiting.length >= bar.runs && minutesOf(count(waiting.flatMap((w) => w.parts))) >= bar.minutes) { counted.push(...waiting); waiting = []; }
+  }
+  return { old, counted, waiting };
+}
+
 // All examples in shared memory, so that every worker can read them without a copy. run: the index of
 // each example's run in `runs`; all parts of a run have the same one.
 function gather(parts) {
-  const n = parts.reduce((s, p) => s + p.n, 0), runs = [...new Set(parts.map((p) => p.run))];
+  const n = count(parts), runs = [...new Set(parts.map((p) => p.run))];
   const floats = (k) => new Float32Array(new SharedArrayBuffer(k * 4));
   const d = { n, runs, x: floats(n * INPUTS), mirrored: floats(n * INPUTS), turn: floats(n), mass: floats(n), botTurn: floats(n), boost: new Uint8Array(new SharedArrayBuffer(n)), run: new Uint32Array(new SharedArrayBuffer(n * 4)), part: new Uint32Array(n) };
   let at = 0;
@@ -40,12 +65,12 @@ function gather(parts) {
   return d;
 }
 
-// Splits the runs into groups of about the same length. Every run is in exactly one.
-function groupRuns(d, count = GROUPS) {
+// Splits these runs into groups of about the same length. Every one is in exactly one group.
+function groupRuns(d, runs = d.runs.map((_, i) => i)) {
   const length = new Array(d.runs.length).fill(0);
   for (let i = 0; i < d.n; i++) length[d.run[i]]++;
-  const groups = Array.from({ length: Math.min(count, d.runs.length) }, () => ({ runs: [], n: 0 }));
-  for (const r of d.runs.map((_, i) => i).sort((a, b) => length[b] - length[a] || a - b)) {
+  const groups = Array.from({ length: Math.min(GROUPS, runs.length) }, () => ({ runs: [], n: 0 }));
+  for (const r of [...runs].sort((a, b) => length[b] - length[a] || a - b)) {
     const g = groups.reduce((a, b) => (b.n < a.n ? b : a));
     g.runs.push(r); g.n += length[r];
   }
@@ -60,7 +85,7 @@ const toTrain = (d, runs) => ofRuns(d, runs).flatMap((i) => [
 ]);
 function headingLoss(net, d, list) {
   let sum = 0;
-  for (const i of list) sum -= Math.log(Math.max(1e-12, answer(net, xOf(d, i)).turns[classOf(d.turn[i])]));
+  for (const i of list) sum -= Math.log(Math.max(1e-12, answer([net], xOf(d, i)).turns[classOf(d.turn[i])]));
   return sum / list.length;
 }
 
@@ -86,21 +111,22 @@ function frequencies(d, list) {
   return { overall, bySize: sizes.map((s) => { const n = s.reduce((a, b) => a + b, 0); return s.map((v, c) => (v + 20 * overall[c]) / (n + 20)); }), boost: boosts * 2 >= list.length ? 1 : 0 };
 }
 
-// A worker's job. With `test`: trains on some runs and answers for others. Without: trains on all.
+// A worker's job. With `test`: trains networks on some runs and lets them answer together for others.
+// Without: trains one network.
 function work({ d, runs, test, seed, passes }) {
-  const count = passes || choosePasses(d, runs, seed);
-  const examples = toTrain(d, runs), start = (k) => train(examples, { inputs: INPUTS, passes: count, seed: seed + 1000 * k });
-  if (!test) return { net: start(0), passes: count };
-  const nets = Array.from({ length: STARTS }, (_, k) => start(k)), mean = (list) => list.reduce((s, v) => s + v, 0) / list.length;
+  const chosen = passes || choosePasses(d, runs, seed);
+  const examples = toTrain(d, runs), start = (k) => train(examples, { inputs: INPUTS, passes: chosen, seed: seed + 1000 * k });
+  if (!test) return { net: start(0), passes: chosen };
+  const nets = Array.from({ length: STARTS }, (_, k) => start(k));
   const usual = frequencies(d, ofRuns(d, runs)), list = ofRuns(d, test);
-  const out = { list, passes: count, loss: [], overall: [], bySize: [], side: [], boost: [], usualBoost: [] };
+  const out = { list, passes: chosen, loss: [], overall: [], bySize: [], side: [], boost: [], usualBoost: [] };
   for (const i of list) {
-    const said = nets.map((net) => answer(net, xOf(d, i))), c = classOf(d.turn[i]);
-    out.loss.push(mean(said.map((a) => -Math.log(Math.max(1e-12, a.turns[c])))));
+    const said = answer(nets, xOf(d, i)), c = classOf(d.turn[i]);
+    out.loss.push(-Math.log(Math.max(1e-12, said.turns[c])));
     out.overall.push(-Math.log(usual.overall[c]));
     out.bySize.push(-Math.log(usual.bySize[sizeOf(d.mass[i])][c]));
-    out.side.push(mean(said.map((a) => sideScore(a.turn, d.turn[i]))));
-    out.boost.push(mean(said.map((a) => ((a.boost > 0.5 ? 1 : 0) === d.boost[i] ? 1 : 0))));
+    out.side.push(sideScore(said.turn, d.turn[i]));
+    out.boost.push((said.boost > 0.5 ? 1 : 0) === d.boost[i] ? 1 : 0);
     out.usualBoost.push(usual.boost === d.boost[i] ? 1 : 0);
   }
   return out;
@@ -134,24 +160,30 @@ function range(perRun, of, draws = 2000) {
 }
 
 function decide({ runs, minutes, heading, sides }, bar = BAR) {
-  if (runs < bar.runs || minutes < bar.minutes) return { verdict: 'record more', why: `too little to judge yet: it takes at least ${bar.runs} runs and ${bar.minutes} minutes` };
+  if (runs < bar.runs || minutes < bar.minutes) return { verdict: 'record more', why: `too little to judge yet: it takes at least ${bar.runs} new runs and ${bar.minutes} minutes of new play` };
   if (heading.lo > bar.heading && sides.lo > bar.sides && sides.value >= bar.sidesMean) return { verdict: 'go on', why: 'it predicts unseen runs clearly better than the frequencies and a Hard bot' };
   if (heading.hi < bar.heading) return { verdict: 'stop', why: 'it hardly predicts better than how often each turn comes' };
   if (sides.hi < bar.sides) return { verdict: 'stop', why: 'in sharp turns it is hardly better than a Hard bot' };
   return { verdict: 'record more', why: 'the result is not clear either way' };
 }
 
-// parts: examples as from fromFiles(). Returns everything the report shows, and the network trained on all runs.
+// parts: examples as from fromFiles(). Returns everything the report shows, and the networks trained on
+// all runs. The results are those of the new runs that count or, before the first step is complete, of
+// the older runs. There are never any for the runs that wait for the next step.
 async function judge(parts, { workers, bar = BAR, log = () => {} } = {}) {
-  const d = gather(parts), groups = groupRuns(d), minutes = (d.n * EVERY) / 60;
-  const shared = { ...d, part: null }, jobs = [];
+  const { old, counted, waiting } = sortOut(parts, bar), counts = counted.length > 0;
+  // In this order, so that the runs that wait change nothing for the others.
+  const sorted = [...old, ...counted, ...waiting].flatMap((r) => r.parts), d = gather(sorted), all = d.runs.map((_, i) => i);
+  const tested = counts ? all.slice(old.length, old.length + counted.length) : all.slice(0, old.length), always = counts ? all.slice(0, old.length) : [];
+  const amount = (list) => { const n = count(list.flatMap((r) => r.parts)); return { runs: list.length, minutes: minutesOf(n), examples: n }; };
+  const groups = groupRuns(d, tested), shared = { ...d, part: null }, jobs = [];
   if (groups.length > 1) groups.forEach((test, g) => {
-    const others = shuffled(groups.flatMap((runs, k) => (k === g ? [] : runs)), makeRng(g + 1));
-    const counts = new Set();
+    const others = shuffled([...always, ...groups.flatMap((runs, k) => (k === g ? [] : runs))], makeRng(g + 1));
+    const sizes = new Set();
     for (const share of [...SHARES].reverse()) {
-      const count = Math.max(1, Math.round(others.length * share));
-      jobs.push({ share, group: g, again: counts.has(count), job: { d: shared, runs: others.slice(0, count), test, seed: g + 1 } });
-      counts.add(count);
+      const size = Math.max(1, Math.round(others.length * share));
+      jobs.push({ share, group: g, again: sizes.has(size), job: { d: shared, runs: others.slice(0, size), test, seed: g + 1 } });
+      sizes.add(size);
     }
   });
   log('Training ...');
@@ -159,12 +191,16 @@ async function judge(parts, { workers, bar = BAR, log = () => {} } = {}) {
   fresh.forEach((j, i) => { j.result = results[i]; });
   const testedWith = (share) => jobs.filter((j) => j.share === share).map((j) => j.result);
   const passes = fresh.filter((j) => j.share === 1).map((j) => j.result.passes).sort((a, b) => a - b);
-  const [{ net, passes: used }] = await run(__filename, [{ d: shared, runs: d.runs.map((_, i) => i), seed: 1, passes: passes[passes.length >> 1] || USUAL_PASSES }], workers);
+  const last = await run(__filename, Array.from({ length: STARTS }, (_, k) => ({ d: shared, runs: all, seed: 1 + 1000 * k, passes: passes[passes.length >> 1] || USUAL_PASSES })), workers);
 
-  const out = { runs: d.runs.length, minutes, examples: d.n, net, passes: used, judged: jobs.length > 0 };
-  if (!out.judged) return { ...out, verdict: 'record more', why: 'one run alone can\'t be judged: there is no unseen one' };
+  const wait = amount(waiting), out = {
+    all: amount([...old, ...counted, ...waiting]), old: amount(old), counted: amount(counted), waiting: wait,
+    missing: { runs: Math.max(0, bar.runs - wait.runs), minutes: Math.max(0, bar.minutes - wait.minutes) }, // for the next step
+    nets: last.map((r) => r.net), passes: last[0].passes, judged: jobs.length > 0, counts,
+  };
+  if (!out.judged) return Object.assign(out, decide(out.counted, bar));
   const perRun = [...tally(d, testedWith(1)).entries()].sort((a, b) => a[0] - b[0]).map(([, s]) => s);
-  out.all = total(perRun);
+  out.sums = total(perRun);
   out.heading = range(perRun, headingGain);
   out.sides = range(perRun, sidesGain);
   // Only shares that every group could really train with.
@@ -173,10 +209,10 @@ async function judge(parts, { workers, bar = BAR, log = () => {} } = {}) {
     return { share, heading: headingGain(s), sides: sidesGain(s) };
   });
   const by = (keyOf) => [...tally(d, testedWith(1), keyOf).entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
-  out.bySettings = by((i) => { const p = parts[d.part[i]]; return `${p.mode}, ${p.difficulty}`; });
+  out.bySettings = by((i) => { const p = sorted[d.part[i]]; return `${p.mode}, ${p.difficulty}`; });
   out.bySize = by((i) => sizeOf(d.mass[i])).map(([k, s]) => [SIZES[k], s]);
-  return Object.assign(out, decide(out, bar));
+  return Object.assign(out, decide({ ...out.counted, heading: out.heading, sides: out.sides }, bar)); // without counted runs, always to record more
 }
 
-module.exports = { BAR, SHARP, STRAIGHT, sideScore, gather, groupRuns, choosePasses, range, decide, judge, work };
+module.exports = { BAR, SINCE, SHARP, STRAIGHT, sideScore, sortOut, gather, groupRuns, choosePasses, range, decide, judge, work };
 serve(__filename, work);
