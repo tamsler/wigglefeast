@@ -44,9 +44,15 @@ function chances(z) {
   for (let c = 0; c < CLASSES; c++) turns[c] /= sum;
   return { turns, boost: 1 / (1 + Math.exp(-z[CLASSES])) };
 }
-// turns: the chance of each turn. turn: the direction they add up to. boost: the chance of a boost.
-function answer(net, x) {
-  const out = chances(forward(net, x).pop());
+// The answer of one or more networks together: the average of their chances. turns: the chance of each
+// turn. turn: the direction they add up to. boost: the chance of a boost.
+function answer(nets, x) {
+  const out = { turns: new Float64Array(CLASSES), boost: 0 };
+  for (const net of nets) {
+    const one = chances(forward(net, x).pop());
+    for (let k = 0; k < CLASSES; k++) out.turns[k] += one.turns[k] / nets.length;
+    out.boost += one.boost / nets.length;
+  }
   let c = 0, s = 0;
   for (let k = 0; k < CLASSES; k++) { c += out.turns[k] * Math.cos(MIDDLES[k]); s += out.turns[k] * Math.sin(MIDDLES[k]); }
   return { ...out, turn: Math.atan2(s, c) };
@@ -107,18 +113,18 @@ function train(examples, { inputs, passes, seed = 1, afterPass = () => true }) {
   return net;
 }
 
-// A network as text. No date or names in it, so the same training gives the same file.
+// Networks that answer together, as text. No date or names in it, so the same training gives the same file.
 const pack = (v) => { const f = Float32Array.from(v); return Buffer.from(f.buffer).toString('base64'); };
-const write = (net, about = {}) => JSON.stringify({ app: 'wigglefeast', kind: 'network', v: 1, ...about, edges: EDGES, layers: net.map((L) => ({ inputs: L.inputs, outputs: L.outputs, w: pack(L.w), bias: pack(L.bias) })) }) + '\n';
+const write = (nets, about = {}) => JSON.stringify({ app: 'wigglefeast', kind: 'network', v: 2, ...about, edges: EDGES, networks: nets.map((net) => net.map((L) => ({ inputs: L.inputs, outputs: L.outputs, w: pack(L.w), bias: pack(L.bias) }))) }) + '\n';
 function read(text) {
   const d = JSON.parse(text), unpack = (s, n) => {
     const b = Buffer.from(String(s), 'base64');
     if (b.length !== n * 4) throw new Error('Not a valid network: its size is wrong');
     return Float64Array.from({ length: n }, (_, i) => b.readFloatLE(i * 4));
   };
-  if (!d || d.app !== 'wigglefeast' || d.kind !== 'network' || d.v !== 1 || !Array.isArray(d.layers)) throw new Error('Not a network file');
+  if (!d || d.app !== 'wigglefeast' || d.kind !== 'network' || d.v !== 2 || !Array.isArray(d.networks) || !d.networks.length || !d.networks.every(Array.isArray)) throw new Error('Not a network file');
   if (JSON.stringify(d.edges) !== JSON.stringify(EDGES)) throw new Error('This network answers in other turns than this version');
-  return d.layers.map((L) => ({ inputs: L.inputs, outputs: L.outputs, w: unpack(L.w, L.inputs * L.outputs), bias: unpack(L.bias, L.outputs) }));
+  return d.networks.map((net) => net.map((L) => ({ inputs: L.inputs, outputs: L.outputs, w: unpack(L.w, L.inputs * L.outputs), bias: unpack(L.bias, L.outputs) })));
 }
 
 module.exports = { EDGES, MIDDLES, CLASSES, classOf, create, forward, answer, slopesFor, learnFrom, train, write, read };

@@ -69,24 +69,27 @@ Any change to `engine.js` can change how worlds play out, so a recording only re
 node tools/neural/train.js recordings/*
 ```
 
-This replays your recordings, trains a small network on them, and tells you whether it can predict you. The network and the report go into `networks/`, which git ignores, like `recordings/`: they say how you play.
+This replays your recordings, trains three small networks that answer together, and tells you whether they can predict you. The networks and the report go into `networks/`, which git ignores, like `recordings/`: they say how you play.
 
-The first time takes a while, because every run is replayed: about two minutes for 18 minutes of play with 150 bots. The prepared examples are kept in `networks/examples/`, so after that only new recordings are replayed. Training itself takes seconds. Overlapping exports are fine: each recording is used once.
+The first time takes a while, because every run is replayed: about four minutes for an hour of play with 150 bots. The prepared examples are kept in `networks/examples/`, so after that only new recordings are replayed. Training itself takes about a minute for an hour of play. Overlapping exports are fine: each recording is used once.
 
 ### Reading the report
 
-From three real games:
+From the 21 real games the network was designed with:
 
 ```
-Recordings: 3 used, 0 left out
-Data: 3 runs, 17:48 of play, 10682 examples
+Recordings: 21 used, 0 left out
+Data: 21 runs, 62:52 of play, 37726 examples
 
-On runs it has never seen:
-  Heading in 0.5 s: loss 2.216, frequencies 2.456: 9.8% lower (range 8.5 to 11.8)
-  Sharp turns: right side  68%, Hard bot  61%, of 2618: 6.8 points better (range 5.2 to 9.1)
-  Boost: right 39%, always the usual answer 22%
+New runs, recorded since 2026-12-30 22:00 UTC: only these count for the verdict
+  waiting for the first verdict: 0 runs, 0:00 of play; still missing: 10 runs, 60:00
+
+Runs used to design the network (doesn't count), each unseen by the networks that answer:
+  Heading in 0.5 s: loss 2.129, frequencies 2.449: 13.1% lower (range 11.7 to 14.4)
+  Sharp turns: right side  74%, Hard bot  63%, of 10657: 11.9 points better (range 10.3 to 13.7)
+  Boost: right 62%, always the usual answer 60%
 ...
-Verdict: RECORD MORE (too little to judge yet: it takes at least 10 runs and 60 minutes)
+Verdict: RECORD MORE (too little to judge yet: it takes at least 10 new runs and 60 minutes of new play)
 ```
 
 - **Heading:** how well it predicts where you will be heading half a second later. The loss is lower when it gave a higher chance to what you really did. It is compared with simply knowing how often you make each kind of turn.
@@ -94,6 +97,17 @@ Verdict: RECORD MORE (too little to judge yet: it takes at least 10 runs and 60 
 - **Range:** the result if you had happened to play other runs: it holds 90% of the values when whole runs are drawn anew. With only a few runs it looks narrower than it should.
 - **Boost:** for information; it doesn't count for the verdict.
 - **By game, by mass, trained on fewer runs:** also for information. If the result still gets better from half of the runs to all of them, more recordings are worth it.
+
+### Only new games count
+
+What the network sees was chosen by trying variants on 21 games, and the best one was kept. Its result on those same games is therefore flattering, and can't be the test.
+
+- **Games started before 2026-12-30 22:00 UTC** are used for training only. The date is `SINCE` in `judge.js`.
+- **Newer games decide the verdict,** in fixed steps, oldest first. The first verdict comes when there are 10 new runs with 60 minutes of play, and the next one after another 10 runs and 60 minutes. Each new run is judged by networks that learned from the old runs and the other new ones, never from that run itself.
+- **In between, the report only counts them.** It doesn't show how the network does on them, so that nobody can stop recording at a lucky moment. Until the first verdict, it shows the results on the old games instead, marked as not counting.
+- **Give the command all your recordings each time.** The steps are worked out from the files alone, so a missing file changes them, and so does a recording that can't be used this time but could before, or the other way round.
+- **Finish a run before you export.** If you resume a run after a verdict, the new part waits for the next one. But a recording that was exported halfway and again when it was longer replaces the shorter one, even in a verdict that was already given.
+- **If you change the network because of what a verdict shows,** move the date to that day. From then on, those games are no longer a fair test.
 
 ### The verdict
 
@@ -104,16 +118,37 @@ The bar was set before there were results:
 | Heading: how much lower the loss is | whole range above 2% | whole range below 2% |
 | Sharp turns: points better than a Hard bot | whole range above 5, and 10 or more on average | whole range below 5 |
 
-Anything else means **record more**, and so do fewer than 10 runs or less than 60 minutes. "Go on" means that building bots with it is worth trying, not that they will be good or fun.
+Anything else means **record more**, and so do fewer than 10 new runs or less than 60 minutes of new play. "Go on" means that building bots with it is worth trying, not that they will be good or fun.
 
-### How it works
+### How the network works
+
+Ten times per second of play, the network answers one question: *given what is around you, where will you be heading half a second from now, and are you boosting?*
+
+1. **What goes in: 292 numbers.** Imagine 32 spokes around the worm's head. For each spoke there are nine numbers:
+   - how near the next body or wall is, once for the whole window and once in fine steps for what is close by
+   - how much food there is: all of it, what is close by, and the big pieces
+   - how near the next head of a bigger worm is, and of a smaller one, and which way the nearest head faces (two numbers)
+
+   Four more describe the worm itself: its mass, whether it has a shield or a speed power-up, and how near the wall is.
+2. **What happens inside.** The numbers go through two layers, of 48 and 32 "neurons". A neuron multiplies each of its inputs by a **weight**, adds everything up, and passes the sum on if it is above zero. A weight says how much an input matters, and in which direction. Nobody decides what a neuron stands for; that comes out of the training.
+3. **What comes out: 16 numbers.** Fifteen are the chances of fifteen turns, from hard left through straight ahead to hard right. The last is the chance that you boost.
+
+All its knowledge is in 16,160 numbers: the weights, and one amount for each neuron that is always added. At first the weights are random, and so are its answers. **Training** goes through your games again and again, in random order: the network answers, the answer is compared with what you really did, and every number is moved a tiny bit in the direction that would have made the answer better. After several passes over tens of thousands of moments, the weights hold your habits. There is no rule such as "avoid walls" anywhere; if it avoids them, it is because you do.
+
+With too many passes, a network starts to learn single moments by heart instead of habits. So some of the training games are held back to find out when to stop.
+
+**Three networks answer together.** They start from different random weights and so make different mistakes. Averaging their chances cancels some of them out.
+
+What it can't know: your plans, what you remember from outside the window, and how things moved a moment ago. It sees one moment at a time. Some of your turns can't be predicted from that, so it will never be right every time.
+
+### The code
 
 | File | |
 |---|---|
-| `see.js` | What a player sees, as 196 numbers: for 32 directions around the head, how near the next body or wall is, the food, and the nearest bigger and smaller heads and the way they face; plus the worm's own mass, shield, speed power-up and distance to the wall |
+| `see.js` | What a player sees, as 292 numbers |
 | `examples.js` | Replays recordings and takes ten examples per second |
-| `network.js` | The network, 196 inputs, then 48, 32 and 16 numbers, and its training |
-| `judge.js` | Tests it on unseen runs and gives the verdict |
+| `network.js` | The network, its training, and how several of them answer together |
+| `judge.js` | Sorts old and new runs, tests on unseen ones and gives the verdict |
 | `train.js` | The command and the report |
 | `pool.js`, `random.js` | Several processor cores at once, and repeatable random numbers |
 
@@ -122,13 +157,14 @@ Choices worth knowing:
 - **Only what you could see.** Nothing outside your window counts. Bots must not get information a player doesn't have.
 - **Not what you are doing.** The network isn't told your current steering, turning or boosting. It would learn to go on as before, which predicts well and plays badly.
 - **As the camera shows it.** The game's camera trails the worm a little, so you see less of what lies ahead than of what lies behind. The examples follow the same camera.
-- **Whole runs are held back.** Neighbouring moments are nearly identical, so holding back single moments would make a network that only memorises look good. The runs are split into five groups, and each group is predicted by a network that never saw it. The network that is saved has learned from all of them.
-- **Three networks for every test,** with different random starts. Their scores are averaged, so that luck matters less. It still matters a little: a result close to the bar could fall on the other side with another start.
+- **Whole runs are held back.** Neighbouring moments are nearly identical, so holding back single moments would make a network that only memorises look good. The runs are split into five groups, and each group is predicted by networks that never saw it. The networks that are saved have learned from all of them.
+- **Luck still matters a little.** The random start changes the result slightly, even with three networks, so a result close to the bar could fall on the other side with another start.
+- **Tried and left out:** how other heads move and where they will be, more directions, larger networks and other training settings. On top of the close view, none of them made a difference larger than luck.
 - **Every example is used twice,** once mirrored.
 - **Eye view is left out for now.** There the target heading is always just beside the current one, and you see something else.
 - **The same recordings give the same network,** with the same version of Node.
 
-It is plain JavaScript, because training takes only seconds. Libraries we considered:
+It is plain JavaScript, because training takes only about a minute. Libraries we considered:
 
 | Library | Verdict |
 |---|---|

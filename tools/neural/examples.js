@@ -34,7 +34,7 @@ function askBot(E, g, w, brain, rng) {
 
 // The examples of one decoded recording, played by engine E. { reason } if it can't be used.
 // x: INPUTS numbers per example. turn: how far the heading turns within AHEAD. boost: 0 or 1.
-// botTurn, botBoost: the bot's choice. mass: the player's.
+// botTurn, botBoost: the bot's choice. mass: the player's. date: when this part was started.
 function collect(rec, E) {
   const list = [], id = { run: rec.run, part: rec.part }, brain = hardBrain(E), rng = makeRng(rec.seed);
   let next = null, open = 0, size = 0, eye = 0, cam = null, turned = 0, last = null; // turned: all turns so far, added up
@@ -64,7 +64,7 @@ function collect(rec, E) {
   const x = new Float32Array(n * INPUTS);
   used.forEach((e, i) => x.set(e.x, i * INPUTS));
   return {
-    ...id, mode: rec.world.settings.mode || 'classic', difficulty: rec.world.settings.difficulty, bots: rec.world.settings.botCount,
+    ...id, date: rec.date, mode: rec.world.settings.mode || 'classic', difficulty: rec.world.settings.difficulty, bots: rec.world.settings.botCount,
     n, eye, x,
     turn: Float32Array.from(used, (e) => e.turn), boost: Uint8Array.from(used, (e) => e.boost),
     botTurn: Float32Array.from(used, (e) => e.bot.turn), botBoost: Uint8Array.from(used, (e) => e.bot.boost),

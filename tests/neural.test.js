@@ -12,7 +12,7 @@ const { EVERY, AHEAD, hardBrain, askBot, collect, fromFiles } = require('../tool
 const network = require('../tools/neural/network.js');
 const { makeRng } = require('../tools/neural/random.js');
 const judging = require('../tools/neural/judge.js');
-const { main } = require('../tools/neural/train.js');
+const { main, report } = require('../tools/neural/train.js');
 const E = globalThis.WormEngine, R = globalThis.WormRecorder;
 
 const REPO = path.resolve(__dirname, '..');
@@ -91,6 +91,30 @@ test('a network sees what is around the worm, in the right direction (#244)', as
   });
 });
 
+test('a network sees what is close by in finer steps, and big pieces of food (#245)', async (t) => {
+  await t.test('bodies and the wall: a step nearby changes more than the same step far away', () => {
+    const at = (d) => { const { g } = emptyWorld(); addWorm(g, [[0, d], [0, d + 10]]); return block(look(g), 'close'); };
+    const quarter = DIRS / 4, value = (d) => at(d)[quarter];
+    assert.ok(filled(at(300)).every((k) => Math.abs(k - quarter) <= 2) && value(300) > 0, String(filled(at(300))));
+    assert.ok(value(80) - value(120) > 3 * (value(400) - value(440)), String([80, 120, 400, 440].map(value)));
+    const { g, p } = emptyWorld(), r = p.r, other = addWorm(g, [[0, 0], [0, 10]]), touching = r + other.r;
+    const gap = (d) => { other.sy = [touching + d, touching + d + 10]; other.updateBounds(); return block(look(g), 'close')[quarter]; };
+    assert.ok(Math.abs(gap(0) - 1) < 1e-6 && Math.abs(gap(5 * r) - 0.5) < 1e-6, 'one when touching, a half at five radii');
+    other.shield = 5;
+    assert.deepEqual(filled(block(look(g), 'close')), [], 'a shielded worm is no danger');
+    g.worms.pop();
+    const wall = (d) => { p.sx = [g.R - r - d, g.R - r - d - 10, g.R - r - d - 20]; p.updateBounds(); return block(look(g), 'close')[0]; };
+    assert.ok(Math.abs(wall(0) - 1) < 1e-6 && Math.abs(wall(5 * r) - 0.5) < 1e-6, 'the wall too');
+  });
+  await t.test('food close by, and only big pieces as big', () => {
+    const at = (d, v, name) => { const { g } = emptyWorld(); g.food.push({ x: 0, y: -d, v }); const b = block(look(g), name); assert.ok(filled(b).every((k) => k === (3 * DIRS) / 4)); return b[(3 * DIRS) / 4]; };
+    const falls = (name) => Math.expm1(6 * at(40, 1, name)) / Math.expm1(6 * at(400, 1, name));
+    assert.ok(falls('foodClose') > 2 * falls('food'), `${falls('foodClose')} and ${falls('food')}`);
+    assert.equal(at(100, 4.9, 'foodBig'), 0);
+    assert.ok(at(100, 5, 'foodBig') > at(300, 5, 'foodBig') && at(300, 5, 'foodBig') > 0);
+  });
+});
+
 test('a network sees nothing a player could not, and not what the player is doing (#244)', () => {
   const { g, p } = emptyWorld();
   addWorm(g, [[300, 40], [320, 60]]);
@@ -112,10 +136,11 @@ test('a mirrored world gives mirrored numbers (#244)', () => {
     const { g } = emptyWorld();
     addWorm(g, [[210, 97 * m], [230, 120 * m], [260, 133 * m]], { mass: 900, angle: 0.7 * m });
     addWorm(g, [[-150, -210 * m], [-160, -240 * m]], { angle: -2 * m });
-    g.food.push({ x: 90, y: -61 * m, v: 3 }, { x: -300, y: 45 * m, v: 2 });
+    g.food.push({ x: 90, y: -61 * m, v: 3 }, { x: -300, y: 45 * m, v: 20 });
     return look(g);
   };
   const a = build(1), b = mirror(build(-1));
+  for (const name of BLOCKS) assert.ok(filled(block(a, name)).length, `${name} is in it`);
   assert.ok(filled([...a]).length > 10);
   a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-6, `number ${i}: ${v} and ${b[i]}`));
   assert.deepEqual(mirror(mirror(a)), a);
@@ -277,21 +302,23 @@ test('the network learns from the right slopes (#244)', () => {
 test('the network learns a rule, the same way each time, and survives writing and reading (#244)', () => {
   const rng = makeRng(8), examples = Array.from({ length: 1500 }, () => { const x = Float32Array.from({ length: 4 }, () => rng() * 2 - 1); return { x, turn: x[0] > 0 ? 1 : -1, boost: x[1] > 0 ? 1 : 0 }; });
   const learn = (seed) => network.train(examples.slice(0, 1200), { inputs: 4, passes: 15, seed }), net = learn(1);
-  const right = examples.slice(1200).filter((e) => { const a = network.answer(net, e.x); return Math.sign(a.turn) === e.turn && a.boost > 0.5 === (e.boost === 1); }).length;
+  const right = examples.slice(1200).filter((e) => { const a = network.answer([net], e.x); return Math.sign(a.turn) === e.turn && a.boost > 0.5 === (e.boost === 1); }).length;
   assert.ok(right > 270, `${right} of 300 unseen ones`);
-  const text = network.write(net, { inputs: 4 });
-  assert.equal(network.write(learn(1), { inputs: 4 }), text);
-  assert.notEqual(network.write(learn(2), { inputs: 4 }), text);
-  for (const e of examples.slice(0, 5)) assert.deepEqual(network.answer(network.read(text), e.x), network.answer(net, e.x));
-  for (const bad of ['{}', 'null', text.replace('"v":1', '"v":2'), text.replace(/"w":"..../, '"w":"'), text.replace('-2.2', '-2.3')]) assert.throws(() => network.read(bad));
+  const nets = [net, learn(2)], text = network.write(nets, { inputs: 4 });
+  assert.equal(network.write([learn(1), learn(2)], { inputs: 4 }), text);
+  assert.notEqual(network.write([net, net], { inputs: 4 }), text);
+  assert.equal(network.read(text).length, 2);
+  for (const e of examples.slice(0, 5)) assert.deepEqual(network.answer(network.read(text), e.x), network.answer(nets, e.x));
+  for (const bad of ['{}', 'null', text.replace('"v":2', '"v":1'), text.replace(/"networks":.*/, '"networks":[]}'), text.replace(/"w":"..../, '"w":"'), text.replace('-2.2', '-2.3')]) assert.throws(() => network.read(bad));
 });
 
 // --- the verdict --------------------------------------------------------------
-// Made-up examples. rule: the player turns to the side with the food; otherwise at random.
-function madeUp({ runs, each = 100, rule, seed = 1, parts = 1 }) {
+// Made-up examples, a run every hour. from: when the first one was played, counted in hours from the day
+// the network was designed. rule: the player turns to the side with the food; otherwise at random.
+function madeUp({ runs, each = 100, rule, seed = 1, parts = 1, from = 0, name = 'run' }) {
   const rng = makeRng(seed), out = [];
   for (let r = 0; r < runs; r++) for (let part = 1; part <= parts; part++) {
-    const e = { run: `run${r}`, part, mode: 'classic', difficulty: r % 2 ? 'hard' : 'easy', n: each, eye: 0, x: new Float32Array(each * INPUTS), turn: new Float32Array(each), boost: new Uint8Array(each), botTurn: new Float32Array(each), botBoost: new Uint8Array(each), mass: new Float32Array(each).fill(500) };
+    const e = { run: `${name}${r}`, part, date: judging.SINCE + (from + r) * 3600e3 + part, mode: 'classic', difficulty: r % 2 ? 'hard' : 'easy', n: each, eye: 0, x: new Float32Array(each * INPUTS), turn: new Float32Array(each), boost: new Uint8Array(each), botTurn: new Float32Array(each), botBoost: new Uint8Array(each), mass: new Float32Array(each).fill(500) };
     for (let i = 0; i < each; i++) {
       const right = rng() < 0.5, straight = rng() < 0.4;
       e.x[i * INPUTS + DIRS + (right ? 6 : DIRS - 6)] = 0.5 + rng() / 2; // food to one side
@@ -346,13 +373,23 @@ test('the range comes from drawing whole runs anew (#244)', () => {
   assert.deepEqual(same, { value: 6, lo: 6, hi: 6 });
 });
 
-test('every test averages three networks with different starts (#244)', () => {
+test('three networks with different starts answer together (#245)', () => {
   const d = judging.gather(madeUp({ runs: 3, each: 60, rule: true })), job = { d, runs: [0, 1], passes: 3 };
-  const nets = [1, 1001, 2001].map((seed) => judging.work({ ...job, seed }).net), { list, loss } = judging.work({ ...job, seed: 1, test: [2] });
+  const nets = [1, 1001, 2001].map((seed) => judging.work({ ...job, seed }).net), { list, loss, side } = judging.work({ ...job, seed: 1, test: [2] });
+  let differs = 0;
   list.forEach((i, k) => {
-    const x = d.x.subarray(i * INPUTS, (i + 1) * INPUTS), each = nets.map((net) => -Math.log(network.answer(net, x).turns[network.classOf(d.turn[i])]));
-    assert.ok(Math.abs((each[0] + each[1] + each[2]) / 3 - loss[k]) < 1e-9, `example ${i}: ${each} and ${loss[k]}`);
+    const x = d.x.subarray(i * INPUTS, (i + 1) * INPUTS), each = nets.map((net) => network.answer([net], x)), together = network.answer(nets, x);
+    const mean = (of) => (of(each[0]) + of(each[1]) + of(each[2])) / 3;
+    together.turns.forEach((v, c) => assert.ok(Math.abs(v - mean((a) => a.turns[c])) < 1e-12, `turn ${c}`));
+    assert.ok(Math.abs(together.boost - mean((a) => a.boost)) < 1e-12);
+    let c = 0, s = 0;
+    together.turns.forEach((v, q) => { c += v * Math.cos(network.MIDDLES[q]); s += v * Math.sin(network.MIDDLES[q]); });
+    assert.ok(Math.abs(together.turn - Math.atan2(s, c)) < 1e-12, 'the direction of the averaged chances');
+    assert.ok(Math.abs(-Math.log(together.turns[network.classOf(d.turn[i])]) - loss[k]) < 1e-9, `example ${i} is judged by it`);
+    assert.equal(side[k], judging.sideScore(together.turn, d.turn[i]));
+    if (Math.abs(together.boost - each[0].boost) > 1e-6) differs++;
   });
+  assert.ok(differs > 0, 'they are not all the same');
 });
 
 test('the network and the bot are scored by the same rule (#244)', () => {
@@ -376,6 +413,79 @@ test('the verdict follows the bar (#244)', () => {
   assert.equal(say({ sides: { value: NaN, lo: NaN, hi: NaN } }), 'record more', 'no sharp turns at all');
 });
 
+// Everything in a result but the networks, which learn from all runs, and the counts of runs.
+const results = ({ heading, sides, sums, shares, bySettings, bySize, counted, verdict, why }) => ({ heading, sides, sums, shares, bySettings, bySize, counted, verdict, why });
+
+test('new runs are counted in steps, oldest first (#245)', () => {
+  const ids = (list) => list.map((p) => `${p.run}/${p.part}`), long = 6000; // examples in ten minutes
+  const parts = (n, o = {}) => Array.from({ length: n }, (_, i) => ({ run: `${o.name || 'new'}${i}`, part: 1, n: o.n || long, date: judging.SINCE + (o.from || 0) + i }));
+  const amounts = (list) => { const s = judging.sortOut(list); return [s.old.length, s.counted.length, s.waiting.length]; };
+  assert.deepEqual(amounts([...parts(3, { name: 'old', from: -3 }), ...parts(9)]), [3, 0, 9], 'the day itself is new, a moment before is old');
+  assert.deepEqual(amounts(parts(10)), [0, 10, 0]);
+  assert.deepEqual(amounts(parts(19)), [0, 10, 9]);
+  assert.deepEqual(amounts(parts(20)), [0, 20, 0], 'the second step');
+  assert.deepEqual(amounts(parts(25, { n: long / 5 })), [0, 0, 25], '50 minutes are too little');
+  assert.deepEqual(amounts(parts(35, { n: long / 5 })), [0, 30, 5]);
+  assert.deepEqual(amounts([...parts(60, { name: 'old', from: -60 })]), [60, 0, 0], 'old runs never count');
+  const mixed = parts(12).reverse();
+  assert.deepEqual(ids(judging.sortOut(mixed).waiting), ['new10/1', 'new11/1'], 'in the order they were played, not listed');
+  // Runs that were resumed.
+  const later = (run, days, n = long) => ({ run, part: 2, n, date: judging.SINCE + days * 86400e3 });
+  const sorted = (list) => { const s = judging.sortOut(list); return [s.old, s.counted, s.waiting, s.aside].map((l) => l.length); };
+  assert.deepEqual(sorted([...parts(10), later('new3', 1)]), [0, 10, 1, 0], 'after the step: it waits');
+  assert.deepEqual(sorted([...parts(9), later('new3', 1), later('new4', 1)]), [0, 0, 11, 0], 'and is not another run');
+  assert.deepEqual(sorted([...parts(10), later('new3', 1), ...parts(9, { name: 'more', from: 2 * 86400e3 })]), [0, 10, 10, 0], 'nor in the next step');
+  assert.deepEqual(sorted([...parts(10), later('new3', 1), ...parts(10, { name: 'more', from: 2 * 86400e3 })]), [0, 21, 0, 0]);
+  const twelve = parts(12, { n: long / 2 }); // 12 runs make 60 minutes
+  assert.deepEqual([sorted(twelve), sorted([...twelve, later('new3', 1, 5 * long)])], [[0, 12, 0, 0], [0, 12, 1, 0]], 'a counted run never goes back to waiting');
+  assert.deepEqual(sorted([...parts(2, { name: 'old', from: -9 }), later('old1', 1), ...parts(3)]), [2, 0, 3, 1], 'added to an old run: neither old nor new');
+});
+
+test('only new runs count for the verdict, and old ones are trained on (#245)', async () => {
+  // In the old runs the food says where to go; the bot always knows.
+  const old = madeUp({ runs: 12, each: 60, rule: true, from: -50, name: 'old' });
+  const alone = await judging.judge(old, { bar: quick });
+  assert.ok(alone.sides.value > 35 && alone.heading.value > 20, 'they look great');
+  assert.deepEqual([alone.verdict, alone.counts, alone.counted.runs, alone.missing], ['record more', false, 0, { runs: 10, minutes: 1 }]);
+  const none = await judging.judge([...old, ...madeUp({ runs: 10, each: 60, rule: false, seed: 6 })], { bar: quick });
+  assert.deepEqual([none.counts, none.counted.runs, none.sums.n], [true, 10, 600], 'only the new ones are tested');
+  assert.notEqual(none.verdict, 'go on');
+  // New runs of three examples are too short to learn the rule from: it must come from the old ones.
+  const short = (o) => judging.judge([...(o ? old : []), ...madeUp({ runs: 40, each: 3, rule: true, seed: 7 })], { bar: { ...quick, minutes: 0.2 } });
+  const [helped, unaided] = [await short(true), await short(false)];
+  assert.ok(helped.heading.value > unaided.heading.value + 20, JSON.stringify([helped.heading, unaided.heading]));
+});
+
+test('no peeking at new runs before the next step (#245)', async () => {
+  const old = madeUp({ runs: 5, each: 30, rule: true, from: -50, name: 'old' }), first = madeUp({ runs: 10, each: 30, rule: true, name: 'b' }), bar = { ...judging.BAR, minutes: 0.5 };
+  const next = (rule, seed) => madeUp({ runs: 3, each: 30, rule, seed, from: 20, name: 'a' }); // sorts before the others by name
+  const before = await judging.judge(old, { bar }), few = await judging.judge([...next(true, 3), ...old], { bar });
+  assert.deepEqual(results(few), results(before), 'a few new runs show nothing');
+  assert.deepEqual([few.waiting.runs, few.missing.runs], [3, 7]);
+  assert.ok(Math.abs(few.missing.minutes - 0.35) < 1e-9);
+  const step = await judging.judge([...old, ...first], { bar });
+  const more = await judging.judge([...next(false, 4), ...old, ...first], { bar });
+  assert.deepEqual(results(more), results(step), 'the verdict and its numbers stay the same');
+  assert.equal(more.waiting.runs, 3);
+  // Nor when a run that was counted, or an old one, is resumed later.
+  const resume = (p, seed) => ({ ...madeUp({ runs: 1, each: 30, rule: false, seed, from: 900 })[0], run: p.run, part: 2 });
+  const resumed = await judging.judge([resume(first[4], 8), resume(old[2], 9), ...old, ...first], { bar });
+  assert.deepEqual(results(resumed), results(step), 'resumed runs change nothing either');
+  assert.deepEqual([resumed.waiting.runs, resumed.waiting.examples, resumed.missing.runs, resumed.all.runs, resumed.all.examples], [0, 30, 10, 15, 510]);
+  const onlyNew = await judging.judge(next(true, 3), { bar });
+  assert.deepEqual([onlyNew.judged, onlyNew.sums, onlyNew.heading, onlyNew.sides], [false, undefined, undefined, undefined]);
+  // Nor in the report.
+  const data = { used: [], left: [] }, text = report(few, data);
+  assert.match(text, /waiting for the first verdict: 3 runs, 0:09 of play; still missing: 7 runs, 0:21\n/);
+  assert.match(text, /doesn't count/);
+  assert.match(text, /Verdict: RECORD MORE/);
+  const past = (s) => s.slice(s.indexOf("Runs used to design")); // everything after the counts
+  assert.equal(past(text), past(report(before, data)));
+  assert.doesNotMatch(report(onlyNew, data), /Sharp turns:|Heading in/);
+  assert.match(report(step, data), /counted: 10 runs, 0:30 of play\n.*next verdict: 0 runs, 0:00 of play; still missing: 10 runs, 0:30\n/);
+  assert.doesNotMatch(report(step, data), /doesn't count/);
+});
+
 test('a rule is found, and none is made up (#244)', async (t) => {
   await t.test('a rule', async () => {
     const r = await judging.judge(madeUp({ runs: 12, rule: true }), { bar: quick });
@@ -387,7 +497,7 @@ test('a rule is found, and none is made up (#244)', async (t) => {
     const parts = madeUp({ runs: 12, rule: true });
     for (const p of parts) p.botTurn = Float32Array.from(p.turn);
     const r = await judging.judge(parts, { bar: quick });
-    assert.equal(r.all.bot, r.all.sharp, 'the bot is always right');
+    assert.equal(r.sums.bot, r.sums.sharp, 'the bot is always right');
     assert.ok(r.sides.value <= 0 && r.verdict === 'stop', JSON.stringify(r.sides));
   });
   await t.test('no rule', async () => {
@@ -404,11 +514,11 @@ test('the command writes a network and a report, the same each time, where git i
   const files = [write(dir, 'r.json', record({ seconds: 5, input: top, ids: { run: 'one' } }), record({ seconds: 6, input: top, ids: { run: 'two' } }))];
   const out = path.join(dir, 'networks'), read = (f) => fs.readFileSync(path.join(out, f), 'utf8');
   const text = await main(files, { dir: out, log });
-  assert.match(text, /^Recordings: 2 used, 0 left out\nData: 2 runs, 0:\d\d of play/);
+  assert.match(text, /^Recordings: 2 used, 0 left out\nData: 2 runs, 0:\d\d of play[^]*first verdict: 0 runs/);
   assert.match(text, /Verdict: RECORD MORE/);
   assert.equal(read('report.txt'), text);
   const first = read('network.json');
-  assert.equal(network.read(first)[0].inputs, INPUTS);
+  assert.deepEqual(network.read(first).map((net) => net[0].inputs), [INPUTS, INPUTS, INPUTS]);
   fs.rmSync(out, { recursive: true });
   assert.equal(await main(files, { dir: out, log, workers: 0 }), text);
   assert.equal(read('network.json'), first);
