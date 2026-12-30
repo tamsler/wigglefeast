@@ -13,7 +13,7 @@
 ## 3. The guide and acceptance
 
 - [x] 3.1 Update `tools/neural/README.md`: how the network works, the close view, the date and why, and the example report. Verify by following it exactly as written.
-- [ ] 3.2 Train on the real recordings and put the report in the pull request.
+- [x] 3.2 Train on the real recordings and put the report in the pull request.
 - [x] 3.3 Run `node --test "tests/**/*.test.js"` as the five shards at the same time. Verify that every test passes, and with `.github/scripts/check-version.sh origin/main` that no new version is needed.
 
 ## Workflow follow-up
