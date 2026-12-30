@@ -272,9 +272,12 @@ class Page {
     const target = await (await fetch(`${base}/json/new?about:blank`, { method: 'PUT' })).json();
     const tab = await attach(target.webSocketDebuggerUrl, this.opts);
     tab.port = this.port;
+    tab.downloads = this.downloads;
     tab.close = async () => {
       try { await fetch(`${base}/json/close/${target.id}`, { signal: AbortSignal.timeout(3000) }); } catch { /* already gone */ }
       try { tab.ws.close(); } catch { /* already closed */ }
+      // If the tab had set a download folder, Chrome goes back to the real Downloads when it closes.
+      if (this.ws.readyState === WebSocket.OPEN) await this.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: this.downloads });
     };
     return tab;
   }

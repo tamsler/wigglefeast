@@ -66,7 +66,7 @@ IndexedDB database `wormarena.recordings`, with one record per start and one per
 - Only the window that owns the session records. Losing the session ends the recording.
 - The limit is 200 MB: about 14 hours with 30 bots and a run a minute, more with longer runs. At the limit recording stops; old recordings are never deleted to make room.
 - An export reads one recording at a time and compresses outside the write queue, so a run being recorded is still saved.
-- Any storage error, such as the browser having no space left, stops recording for that run and is shown in Settings until a write works again, never as a dialog. The next run is tried again.
+- Any storage error, such as the browser having no space left, stops recording for that run and is shown in Settings until a write works again, never as a dialog. The next run is tried again, and so is the same run if it is resumed after a reload: each part replays on its own.
 - Every github.io page of this account shares the database, so its contents are untrusted. The page shows only counts and sizes, set as text.
 
 ### 5. Export format
