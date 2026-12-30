@@ -36,7 +36,7 @@ The network SHALL be judged only on runs it was not trained on, and a run SHALL 
 - **THEN** both parts are held back together or trained on together
 
 ### Requirement: Compared with simple rules
-The report SHALL compare the network with how often the player does each thing regardless of the situation, and with a Hard bot in the same spots, whatever difficulty the run was played on. The network and the bot SHALL be scored by the same rule.
+The report SHALL compare the network with how often the player does each thing, overall or at that size, whichever predicts better, and with a Hard bot in the same spots, whatever difficulty the run was played on. The network and the bot SHALL be scored by the same rule.
 
 #### Scenario: The same answers
 - **WHEN** the network and the bot give the same answers
