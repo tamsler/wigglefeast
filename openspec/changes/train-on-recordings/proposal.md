@@ -30,7 +30,7 @@ None.
 
 ## Impact
 
-- `tools/neural/`: `see.js` (what a player sees, as numbers), `examples.js` (recordings to examples), `network.js` (the network and its training), `train.js` (the command and the report), and the guide.
+- `tools/neural/`: `see.js` (what a player sees, as numbers), `examples.js` (recordings to examples), `network.js` (the network and its training), `judge.js` (tests on unseen runs and the verdict), `train.js` (the command and the report), two small helpers (`pool.js`, `random.js`), and the guide.
 - `.gitignore`: a `networks/` folder, for trained networks and prepared examples. Neither is committed in this change.
-- Tests: `tests/neural.test.js`, in Node only.
+- Tests: `tests/neural.test.js`, in Node only. The recordings made for `tests/recorder.test.js` move to a helper that both use.
 - `engine.js`, `recorder.js` and every other game file stay as they are.
