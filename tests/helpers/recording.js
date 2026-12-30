@@ -22,6 +22,13 @@ async function open(record, { url = gameUrl(), settings = {}, ...opts } = {}) {
   await calm(page);
   return page;
 }
+// A new worm is protected for 2.5 s (SPAWN_SHIELD); after that it can run into something at any time. So
+// keep runs that are replayed shorter than that, and start all others with this: the protection stays on.
+// (It isn't part of the recording, which would no longer replay.)
+async function startSafe(page) {
+  await page.startRun();
+  await page.eval('window.__game.player.shield = 1e5');
+}
 const shortPieces = (page) => page.eval('window.WormRecorder.CFG.PIECE = 1');
 const play = (page, seconds) => page.eval(`new Promise((r) => { const t0 = window.__game.time; const f = () => (window.__game.time - t0 >= ${seconds} || !window.__game.player ? r() : requestAnimationFrame(f)); f(); })`);
 const mouse = (page, x, y) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
@@ -51,4 +58,4 @@ async function exportTo(page, dir) {
 }
 const tempDir = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'wigglefeast-rec-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
 
-module.exports = { sleep, info, status, shows, open, calm, shortPieces, play, mouse, quit, intoTheWall, exportTo, tempDir };
+module.exports = { sleep, info, status, shows, open, calm, startSafe, shortPieces, play, mouse, quit, intoTheWall, exportTo, tempDir };

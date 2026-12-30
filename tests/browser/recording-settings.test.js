@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { sleep } = require('../helpers/browser');
-const { info, status, open, shortPieces, play, quit, exportTo, tempDir } = require('../helpers/recording');
+const { info, status, open, startSafe, shortPieces, play, quit, exportTo, tempDir } = require('../helpers/recording');
 
 test('recording is off unless the player switches it on (#242)', async (t) => {
   const page = await open(undefined);
@@ -95,7 +95,7 @@ test('Settings: the recording controls (#242)', async (t) => {
   await t.test('Delete during a recorded run drops it, and the next run is recorded', async () => {
     await page.click('#closeSettings');
     await shortPieces(page);
-    await page.startRun();
+    await startSafe(page);
     await play(page, 1.5);
     await page.press('KeyP');
     await page.click('#pausedSettings');
@@ -106,7 +106,7 @@ test('Settings: the recording controls (#242)', async (t) => {
     await play(page, 1.5);
     assert.deepEqual([(await info(page)).live, (await info(page)).count], [false, 0]);
     await quit(page);
-    await page.startRun();
+    await startSafe(page);
     assert.equal((await info(page)).live, true);
     await quit(page);
   });
@@ -120,12 +120,12 @@ test('trouble with the storage never touches the run (#242)', async (t) => {
   await shortPieces(page);
 
   await t.test('at the limit recording stops and nothing is deleted', async () => {
-    await page.startRun();
+    await startSafe(page);
     await play(page, 1.2);
     await quit(page);
     const before = await info(page);
     assert.equal(before.count, 1);
-    await page.startRun();
+    await startSafe(page);
     await play(page, 1.2);
     await info(page);
     await page.eval('window.WormRecorder.CFG.LIMIT = window.wigglefeastDebug.recording().bytes');
@@ -138,7 +138,7 @@ test('trouble with the storage never touches the run (#242)', async (t) => {
     assert.match(await status(page), /^2 recordings, .* Storage for recordings is full/);
     await page.click('#closeSettings');
     await page.click('#endRun');
-    await page.startRun();
+    await startSafe(page);
     assert.equal((await info(page)).live, false, 'the next run is not recorded either');
     await quit(page);
     await page.click('#openSettings');
@@ -149,7 +149,7 @@ test('trouble with the storage never touches the run (#242)', async (t) => {
   });
   await t.test('a write that fails', async () => {
     await page.eval(`window.__add = IDBObjectStore.prototype.add; IDBObjectStore.prototype.add = () => { throw new DOMException('no', 'UnknownError'); }`);
-    await page.startRun();
+    await startSafe(page);
     await play(page, 1.2);
     const i = await info(page);
     assert.deepEqual([i.live, i.failed, i.count], [false, 'error', 0]);
@@ -160,7 +160,7 @@ test('trouble with the storage never touches the run (#242)', async (t) => {
     assert.equal(await status(page), 'No recordings yet. The last recording could not be saved.');
     await page.click('#closeSettings');
     await page.eval('IDBObjectStore.prototype.add = window.__add');
-    await page.startRun();
+    await startSafe(page);
     await play(page, 1.2);
     await quit(page);
     await page.click('#openSettings');
@@ -176,7 +176,7 @@ test('trouble with the storage never touches the run (#242)', async (t) => {
     await page.eval(`IDBObjectStore.prototype.add = function (v) { const r = window.__add.call(this, v); if (this.name === 'pieces') r.addEventListener('success', () => this.transaction.abort()); return r; };
       window.__error = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, 'error');
       Object.defineProperty(IDBTransaction.prototype, 'error', { configurable: true, get: () => new DOMException('no room', 'QuotaExceededError') }); 0`);
-    await page.startRun();
+    await startSafe(page);
     await play(page, 1.2);
     const i = await info(page);
     assert.deepEqual([i.live, i.failed, i.full, i.count], [false, 'room', false, 0]);
@@ -187,7 +187,7 @@ test('trouble with the storage never touches the run (#242)', async (t) => {
     assert.match(await status(page), /could not be saved: the browser has no space left/);
     await page.click('#closeSettings');
     await page.eval(`IDBObjectStore.prototype.add = window.__add; Object.defineProperty(IDBTransaction.prototype, 'error', window.__error); 0`);
-    await page.startRun();
+    await startSafe(page);
     await play(page, 1.2);
     await quit(page);
     const again = await info(page);
@@ -199,7 +199,7 @@ test('trouble with the storage never touches the run (#242)', async (t) => {
     await page.click('#exportRecordings');
     await page.waitFor('!!window.__release', 'the export to reach the compression');
     await page.click('#closeSettings');
-    await page.startRun();
+    await startSafe(page);
     await play(page, 1.5);
     await page.waitFor('window.wigglefeastDebug.recording().count === 2', 'the new run to be saved', 3000);
     await quit(page);
@@ -213,7 +213,7 @@ test('trouble with the storage never touches the run (#242)', async (t) => {
     await page.click('#openSettings');
     await page.waitFor(`document.getElementById('recordStatus').textContent === 'Recording is not available in this browser.'`, 'the message');
     await page.click('#closeSettings');
-    await page.startRun();
+    await startSafe(page);
     await goesOn();
     assert.equal((await info(page)).live, false);
   });

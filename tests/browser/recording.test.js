@@ -32,10 +32,10 @@ test('runs played in Chrome replay exactly in Node (#242)', async (t) => {
     await page.click('#again');
     assert.ok(await page.eval('window.__game.time') >= time - 0.01, 'the world went on');
     await page.key('keyDown', 'ArrowLeft');
-    await play(page, 1.5);
+    await play(page, 1);
     await page.key('keyUp', 'ArrowLeft');
     await page.key('keyDown', 'Space');
-    await play(page, 1.2);
+    await play(page, 0.8);
     await page.key('keyUp', 'Space');
     await quit(page);
     assert.equal((await info(page)).count, 2);
@@ -43,7 +43,7 @@ test('runs played in Chrome replay exactly in Node (#242)', async (t) => {
   await t.test('a run that is reloaded and resumed', async () => {
     await calm(page);
     await page.startRun('Robin Q');
-    await play(page, 2.5);
+    await play(page, 1.5);
     await page.reload();
     assert.equal(await shows(page, 'paused'), true, 'welcome back');
     assert.equal(await page.eval('window.__game.player.name'), 'Robin Q');
@@ -94,14 +94,14 @@ test('a recording knows how the player saw and steered (#242)', async (t) => {
   t.after(() => page.close());
   await page.startRun();
   await mouse(page, 700, 300);
-  await play(page, 0.6);
-  await page.press('KeyV');
-  await play(page, 0.6);
-  await page.key('keyDown', 'ArrowRight');
   await play(page, 0.4);
+  await page.press('KeyV');
+  await play(page, 0.4);
+  await page.key('keyDown', 'ArrowRight');
+  await play(page, 0.3);
   await page.key('keyUp', 'ArrowRight');
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 700, deviceScaleFactor: 1, mobile: false });
-  await play(page, 0.6);
+  await play(page, 0.4);
   await quit(page);
   await page.click('#openSettings');
   await info(page);
@@ -124,7 +124,7 @@ test('a run handed to another window goes on there as the next part (#242)', asy
   const dir = tempDir(t);
   await shortPieces(a);
   await a.startRun();
-  await play(a, 1.5);
+  await play(a, 0.8);
   b = await a.newTab();
   await b.goto(server.url);
   await b.send('Page.bringToFront');
@@ -132,7 +132,7 @@ test('a run handed to another window goes on there as the next part (#242)', asy
   await b.waitFor(`!document.getElementById('paused').classList.contains('hidden')`, 'welcome back');
   assert.equal((await info(a)).live, false, 'the first window stopped');
   await b.click('#resume');
-  await play(b, 1);
+  await play(b, 0.6);
   await quit(b);
   await b.click('#openSettings');
   await b.waitFor(`document.getElementById('recordStatus').textContent.startsWith('2 recordings')`, 'both parts');
@@ -192,7 +192,7 @@ test('a recording never goes on in another world (#242)', async (t) => {
   t.after(() => page.close());
   await shortPieces(page);
   await page.startRun();
-  await play(page, 1.5);
+  await play(page, 0.8);
   // Away in the back/forward cache, while another window ends the recording; then back.
   await page.eval(`(() => {
     window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
@@ -203,7 +203,7 @@ test('a recording never goes on in another world (#242)', async (t) => {
   await page.waitFor(`!document.getElementById('paused').classList.contains('hidden')`, 'welcome back');
   assert.equal(await page.eval('window.__game !== window.__before'), true, 'the world was loaded again');
   await page.click('#resume');
-  await play(page, 1.5);
+  await play(page, 0.6);
   assert.equal((await info(page)).live, false);
   await quit(page);
   await page.click('#openSettings');
