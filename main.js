@@ -1989,8 +1989,10 @@
   // ---------------------------------------------------------------------------
   // Camera
   const baseZoom = () => Math.sqrt(W * H) / 1150;
-  // Zooms out as the worm thickens (#163: divisor 35, was 55); the zoom power-up adds a further 0.62.
-  const targetZoom = (p) => baseZoom() / (1 + (p.r - 14) / 35) * (p.pw.zoom > 0 ? 0.62 : 1);
+  // Zooms out as the worm thickens (#163), more slowly above radius 65.5, about 50,000 mass (#254);
+  // the zoom power-up adds a further 0.62.
+  const zoomOut = (r) => 1 + (Math.min(r, 65.5) - 14) / 35 + Math.max(0, r - 65.5) / 100;
+  const targetZoom = (p) => baseZoom() / zoomOut(p.r) * (p.pw.zoom > 0 ? 0.62 : 1);
   function updateCamera(dt) {
     const base = baseZoom();
     let tx = cam.x, ty = cam.y, tz = cam.z, k = 6;
@@ -2414,7 +2416,8 @@
 
   // The camera sits a little above the middle of the head and looks the way the worm moves, so it
   // rises as the worm grows. Mirrors look back from the top of the head and leave out the body
-  // right behind it. How far you see grows with the worm as the top view zooms out (#163), capped.
+  // right behind it. How far you see grows with the worm, capped, by the top view's formula from
+  // before #254: it has no gentler slope for the largest worms.
   const EYE = { height: 1.6, ahead: 0.3, pitch: -0.07, fov: 64, mirrorHeight: 2.8, mirrorPitch: -0.14, fog: [0.149, 0.118, 0.282], fogRange: [450, 2400], maxScale: 4 };
   const MIRRORS = [
     { el: $('mirrorRear'), look: Math.PI, fov: 30 }, // straight back
