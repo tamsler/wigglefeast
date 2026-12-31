@@ -132,7 +132,7 @@ The **Tests** workflow runs the suite on every PR that touches code. A PR that o
 
 ## Planning
 
-Work is tracked in GitHub Issues. Feature-sized changes are planned with [OpenSpec](https://github.com/Fission-AI/OpenSpec) under `openspec/` (`/opsx:propose`, `/opsx:apply`, `/opsx:archive` in Claude Code); `openspec/specs/` describes how the game currently behaves.
+Work is tracked in GitHub Issues. Feature-sized changes are planned with [OpenSpec](https://github.com/Fission-AI/OpenSpec) under `openspec/` (`/openspec-propose`, `/openspec-apply-change`, `/openspec-archive-change` in Claude Code); `openspec/specs/` describes how the game currently behaves.
 
 ## Security
 
