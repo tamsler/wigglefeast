@@ -311,11 +311,12 @@ test('a new world starts mostly small, with fewer big bots on easier levels (#16
   const bigShare = {};
   for (const difficulty of ['easy', 'normal', 'hard']) {
     const masses = [];
-    for (let i = 0; i < 6; i++) masses.push(...new Game({ botCount: 60, difficulty }).worms.map((w) => w.mass).filter((m) => m < CFG.GIANT_MIN_MASS)); // not the starting giants (#204)
+    for (let seed = 1; seed <= 6; seed++) masses.push(...new Game({ botCount: 60, difficulty }, null, { seed }).worms.map((w) => w.mass).filter((m) => m < CFG.GIANT_MIN_MASS)); // not the starting giants (#204)
     masses.sort((a, b) => a - b);
     const big = masses.filter((m) => m >= 400).length / masses.length;
     const { bigShare: want, bigMax } = DIFFICULTY[difficulty];
-    // 360 bots per level: the share of big bots lands well within +-0.08 of the setting.
+    // 324 bots per level, from fixed seeds: with random ones, chance alone sometimes put the share
+    // of big bots more than 0.08 from the setting (#246).
     assert.ok(Math.abs(big - want) < 0.08, `${difficulty}: ${(big * 100).toFixed(0)}% start big, expected about ${want * 100}%`);
     const median = masses[Math.floor(masses.length / 2)];
     assert.ok(median < 200, `${difficulty}: median start mass ${median.toFixed(0)}`);
