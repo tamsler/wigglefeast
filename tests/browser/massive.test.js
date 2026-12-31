@@ -8,6 +8,10 @@ const { measureFrames, describe, fast } = require('../helpers/frames');
 // The game leaves its world transform (zoom × device pixel ratio) on the canvas after each frame.
 const ZOOM = `(() => document.getElementById('game').getContext('2d').getTransform().a / devicePixelRatio)()`;
 
+// The zoom of a worm of radius r, relative to one of radius 14 (#163), with a gentler slope above
+// radius 65.5, about 50,000 mass (#254).
+const zoomOf = (r) => 1 / (1 + (Math.min(r, 65.5) - 14) / 35 + Math.max(0, r - 65.5) / 100);
+
 test('massive worms', async (t) => {
   let page;
   t.after(() => page && page.close());
@@ -108,13 +112,16 @@ test('massive worms', async (t) => {
     };
     const z10 = await zoomAt(10000), z50 = await zoomAt(50000), z100 = await zoomAt(100000);
     assert.ok(z50 < z10 * 0.9, `50,000 zooms out from 10,000 (${z10.toFixed(3)} -> ${z50.toFixed(3)})`);
-    assert.ok(z100 < z50 * 0.95, `100,000 keeps zooming out (${z50.toFixed(3)} -> ${z100.toFixed(3)})`);
+    // Gently above 50,000 (#254): about 0.95 of the zoom there.
+    const { r50, r100 } = await page.eval('({ r50: window.WormEngine.radiusFor(50000), r100: window.WormEngine.radiusFor(100000) })');
+    const want = zoomOf(r100) / zoomOf(r50);
+    assert.ok(Math.abs(z100 / z50 - want) < 0.02, `100,000 keeps zooming out (${z50.toFixed(3)} -> ${z100.toFixed(3)}, want ${want.toFixed(3)}x)`);
   });
 });
 
-// #163: the camera zooms out faster with thickness: zoom = base / (1 + (r - 14) / 35). Relative to a
-// new worm (mass 15) that is about 0.74 at mass 1,000, 0.54 at 10,000, 0.41 at 50,000 and 0.21 at 1,000,000; the zoom
-// power-up multiplies by 0.62. The worm eats as it goes, so readings are checked against its radius.
+// #163, #254: the camera zooms out with thickness, more slowly above 50,000 mass (zoomOf). Relative to a
+// new worm (mass 15) that is about 0.74 at mass 1,000, 0.54 at 10,000, 0.41 at 50,000, 0.35 at 300,000 and 0.30 at
+// 1,000,000; the zoom power-up multiplies by 0.62. The worm eats as it goes, so readings are checked against its radius.
 test('camera zoom follows worm size (#163)', async (t) => {
   let page;
   t.after(() => page && page.close());
@@ -123,7 +130,6 @@ test('camera zoom follows worm size (#163)', async (t) => {
   await page.startRun();
   // Shielded, and no power-ups to pick up: a zoom power-up would zoom out a further 38% (#173).
   await page.eval(`(() => { const g = window.__game; window.__player.shield = 1e9; Object.assign(g, { powerups: [], powerupTarget: 0 }); })()`);
-  const zoomOf = (r) => 1 / (1 + (r - 14) / 35);
   // The settled zoom (two readings 250 ms apart within 0.3%) and the radius at that moment.
   const settled = async () => {
     let prev = await page.eval(ZOOM);
@@ -137,7 +143,7 @@ test('camera zoom follows worm size (#163)', async (t) => {
   };
   const s0 = await settled(), base = s0.z / zoomOf(s0.r); // the zoom a radius-14 worm would get
   const radiusFor = (m) => page.eval(`window.WormEngine.radiusFor(${m})`);
-  for (const [mass, want] of [[1000, 0.74], [10000, 0.54], [50000, 0.41], [1000000, 0.21]]) {
+  for (const [mass, want] of [[1000, 0.74], [10000, 0.54], [50000, 0.41], [300000, 0.35], [1000000, 0.3]]) {
     await page.eval(`window.__player.mass = ${mass}`);
     const s = await settled();
     assert.ok(Math.abs(s.z / base - zoomOf(s.r)) / zoomOf(s.r) < 0.02, `zoom at ${mass} follows the radius: ${(s.z / base).toFixed(3)} vs ${zoomOf(s.r).toFixed(3)}`);
