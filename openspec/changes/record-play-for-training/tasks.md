@@ -40,5 +40,5 @@
 ## Workflow follow-up
 
 - Open the pull request with `Closes #242`, run the `pr-reviewer` agent, deal with its findings, and merge once the checks pass.
-- After the merge, run `/opsx:archive`.
+- After the merge, run `/openspec-archive-change`.
 - Open the issue for training the network.

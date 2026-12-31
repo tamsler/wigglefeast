@@ -19,7 +19,7 @@ Single-player snake-style browser game in plain HTML, CSS and JavaScript, with n
 ## Workflow
 
 - **Issue first.** Every change has a GitHub issue and lands through a branch and a pull request whose description says `Closes #N`.
-- **Features** (label `needs-openspec`) are planned with [OpenSpec](https://github.com/Fission-AI/OpenSpec): propose (`/opsx:propose` in Claude Code), wait for the user to approve the plan, build (`/opsx:apply`), then archive after the merge (`/opsx:archive`). Bugs and chores skip this.
+- **Features** (label `needs-openspec`) are planned with [OpenSpec](https://github.com/Fission-AI/OpenSpec): propose (`/openspec-propose` in Claude Code), wait for the user to approve the plan, build (`/openspec-apply-change`), then archive after the merge (`/openspec-archive-change`). Bugs and chores skip this. The skills are not in this repo: install OpenSpec 2.5 or newer and run `openspec init --scope global --tools claude` once per computer (or name another tool).
 - `openspec/specs/` describes how the game behaves now. Read the matching spec before changing behavior. Leave `openspec/changes/archive/` as it is.
 - **Tests:** run them all before opening a pull request. Every bug fix gets a regression test: engine logic in `tests/engine.test.js`, bots in `tests/bots.test.js`, the page in `tests/browser/`, using the helpers in `tests/helpers/`.
 
