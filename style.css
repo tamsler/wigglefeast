@@ -236,7 +236,7 @@ button.ghost.danger { color: #ff8fa3; border-color: rgba(255,90,120,.35); }
 #settingsPanel .seg button { padding: 9px 0; }
 /* The Advanced section (#267): its line looks like the headings above it, with an arrow that turns when it is open. */
 #advanced { margin-top: 10px; text-align: left; scroll-margin: 12px; }
-#advanced summary { display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; list-style: none; border-radius: 8px; color: rgba(255,255,255,.6); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; }
+#advanced summary { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; list-style: none; border-radius: 8px; color: rgba(255,255,255,.6); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; }
 #advanced summary::-webkit-details-marker { display: none; }
 #advanced summary::before { content: ''; flex: none; width: 6px; height: 6px; margin: 0 3px 0 2px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
 #advanced[open] summary::before { transform: rotate(45deg); }

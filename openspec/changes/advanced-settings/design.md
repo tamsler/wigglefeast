@@ -17,7 +17,7 @@ See proposal.md for why. Settings is one scrolling panel in `index.html` with th
 ## Decisions
 
 ### 1. The browser's own `<details>`
-The section is a `<details>` with a `<summary>`, after Help and before Back. It brings opening, closing, keyboard use and screen reader support, and keeps closed controls out of the tab order. The recording controls move inside with their ids unchanged, so the code behind them stays as it is. The line is at least as tall as the other controls, for touch.
+The section is a `<details>` with a `<summary>`, after Help and before Back. It brings opening, closing, keyboard use and screen reader support, and keeps closed controls out of the tab order. The recording controls move inside with their ids unchanged, so the code behind them stays as it is. The line is 40 pixels high, about as tall as the buttons, for touch.
 
 *Alternative:* a button that toggles a class. Rejected: the same behavior would have to be written by hand.
 

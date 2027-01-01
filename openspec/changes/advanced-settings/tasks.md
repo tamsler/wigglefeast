@@ -18,7 +18,7 @@
 - [x] 3.2 Look at screenshots of Settings on a phone and a desktop size, closed and open, with and without recordings. Verify that nothing is cut off and the line reads well.
 - [x] 3.3 Run every test (`node --test "tests/**/*.test.js"`), as the five shards at the same time. Verify that all pass.
 - [x] 3.4 The owner opens the section on a real phone. Verify by writing the answer in design.md.
-- [ ] 3.5 Open the pull request with `Closes #267` and run the `pr-reviewer` agent. Verify that the checks pass and that every finding is fixed or answered.
+- [x] 3.5 Open the pull request with `Closes #267` and run the `pr-reviewer` agent. Verify that the checks pass and that every finding is fixed or answered.
 
 ## Workflow follow-up
 

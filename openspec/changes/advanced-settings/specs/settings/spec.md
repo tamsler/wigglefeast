@@ -19,10 +19,10 @@ The Settings screen SHALL have an Advanced section below all other settings, for
 
 #### Scenario: A small phone
 - **WHEN** the player opens the section on a 360 by 640 pixel screen
-- **THEN** at least its first control is in view without further scrolling, and the page does not scroll sideways
+- **THEN** the whole section is in view without further scrolling, and the page does not scroll sideways
 
 ### Requirement: The closed Advanced line tells about recording
-While the Advanced section is closed, its line SHALL say when recording is on, how many recordings are stored if there are any, and when recording is on but can't work or the last recording couldn't be saved. Otherwise it SHALL say only "Advanced".
+While the Advanced section is closed, its line SHALL say when recording is on and how many recordings are stored, if there are any. When recording is on but can't work, or the last recording couldn't be saved, it SHALL say that instead. Otherwise it SHALL say only "Advanced".
 
 #### Scenario: Never recorded
 - **WHEN** a player who has never switched recording on opens Settings
