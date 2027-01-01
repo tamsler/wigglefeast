@@ -2,8 +2,8 @@
 // Checks recordings exported from the game (#242): plays each one back and compares the world with
 // what the browser saw, at every checkpoint. Usage:
 //   node tools/neural/replay.js recordings/wigglefeast-recordings-2026-12-30.json.gz [more files]
-// A recording only replays with the engine that made it. If that isn't the engine.js in this
-// folder, the matching version is taken from git. Exits with 1 if a file isn't valid or a
+// A recording only replays with the engine that made it, and with the network its bots used (#260). If
+// those aren't the ones in this folder, the matching version is taken from git. Exits with 1 if a file isn't valid or a
 // recording doesn't match. Not part of the game: the release check ignores tools/.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -15,10 +15,15 @@ const { decode, parseExport, replay } = globalThis.WormRecorder;
 
 const REPO = path.resolve(__dirname, '..', '..');
 
-// Runs an engine.js by itself, without touching the one already loaded.
-function loadEngine(source) {
-  const window = {};
-  vm.compileFunction(source, ['window'], { filename: 'engine.js' })(window);
+// What decides how a world plays out: the engine, what network bots see and answer, and their network.
+const PARTS = ['engine.js', 'mind.js', 'mind-data.js'];
+
+// Runs an engine.js by itself, without touching the one already loaded; with mind.js and mind-data.js if
+// they are given, as the page does. Releases before 1.41.0 have only the engine.
+function loadEngine(source, mind = null, data = null) {
+  const window = {}, load = (text, filename) => vm.compileFunction(text, ['window'], { filename })(window);
+  load(source, 'engine.js');
+  if (mind && data) { load(mind, 'mind.js'); load(data, 'mind-data.js'); }
   return window.WormEngine;
 }
 
@@ -26,21 +31,24 @@ function loadEngine(source) {
 function engines(repo = REPO) {
   const known = new Map();
   let older = null; // commits still to look at, newest first
-  const add = (source, from) => {
-    const E = loadEngine(source);
-    if (!E.engineId) return false; // from before recordings existed
-    if (!known.has(E.engineId())) known.set(E.engineId(), { E, from });
+  // read(file): its text, or an error if there is no such file.
+  const add = (read, from) => {
+    const [source, ...rest] = PARTS.map((file, i) => { try { return read(file); } catch (err) { if (i) return null; throw err; } });
+    // With its network, and alone: that is what plays if the network can't be loaded.
+    for (const E of rest.every(Boolean) ? [loadEngine(source, ...rest), loadEngine(source)] : [loadEngine(source)]) {
+      if (!E.engineId) return false; // from before recordings existed
+      if (!known.has(E.engineId())) known.set(E.engineId(), { E, from });
+    }
     return true;
   };
   const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 64e6, stdio: ['ignore', 'pipe', 'ignore'] });
-  add(fs.readFileSync(path.join(repo, 'engine.js'), 'utf8'), 'the working copy');
+  add((file) => fs.readFileSync(path.join(repo, file), 'utf8'), 'the working copy');
   return function find(id) {
-    if (!older) { try { older = git('log', '--all', '--format=%H', '--', 'engine.js').split('\n').filter(Boolean); } catch { older = []; } }
+    if (!older) { try { older = git('log', '--all', '--format=%H', '--', ...PARTS).split('\n').filter(Boolean); } catch { older = []; } }
     while (!known.has(id) && older.length) {
       const commit = older.shift();
-      let source;
-      try { source = git('show', `${commit}:engine.js`); } catch { continue; } // deleted in that commit
-      add(source, `commit ${commit.slice(0, 7)}`);
+      try { git('cat-file', '-e', `${commit}:engine.js`); } catch { continue; } // deleted in that commit
+      add((file) => git('show', `${commit}:${file}`), `commit ${commit.slice(0, 7)}`);
     }
     return known.get(id) || null;
   };

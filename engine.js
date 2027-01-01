@@ -81,6 +81,11 @@
   })();
 
   const CFG = {
+    // Network bots (#260): their share of the bots; the share of the seconds in which they make sure they
+    // could still turn round MIMIC_ROOM seconds later; how much their heading counts; the chance of a boost
+    // from which they boost.
+    MIMIC_SHARE: { easy: 0, normal: 0.2, hard: 0.2 }, MIMIC_CARE: { easy: 0, normal: 0.4, hard: 0.6 }, MIMIC_ROOM: 0.3,
+    MIMIC_WEIGHT: 1.5, MIMIC_BOOST: 0.5,
     BASE_SPEED: 230,
     BOOST_MULT: 2.1,
     BOOST_COST_BASE: 1.5, // boosting costs BASE + SHARE of mass per second, at most MAX; 60% of it drops as food (#125, #204)
@@ -412,7 +417,7 @@
       if (w.ai != null) {
         const a = w.ai;
         if (!isObj(a) || !inRange(a.skill, 0, 1) || !inRange(a.aggro, 0, 1) || !inRange(a.interval, 0.05, 1) ||
-          !coord(a.wx) || !coord(a.wy) || !fin(a.huntUntil) || !(a.prey == null || fin(a.prey))) fail('bot state');
+          !coord(a.wx) || !coord(a.wy) || !fin(a.huntUntil) || !(a.prey == null || fin(a.prey)) || !(a.mimic === undefined || a.mimic === true)) fail('bot state');
       }
     }
     if (players > 1) fail('more than one player');
@@ -814,6 +819,7 @@
   // random draws (g.rng) must come in the same sequence for seeded worlds to replay.
   function botThink(w, g) {
     const t = thinkPlan(w, g);
+    if (byNetwork(w)) { mimicThink(t); return; }
     refreshWander(t);
     seekFood(t);
     seekPowerups(t);
@@ -832,6 +838,83 @@
     w.ai.mode = t.mode;
     planGhosts(t);
     steer(t);
+  }
+
+  // Network bots (#260). mind.js hands over the network; without one no bot steers by it and none are made.
+  // mind: { ask(g, w): { turn, boost }, id: text that is different for every network and every mind.js }.
+  let mind = null;
+  function useMind(m) { mind = m; ownId = null; }
+  const byNetwork = (w) => mind !== null && w.ai.mimic === true;
+
+  // The network's heading and boost take the place of the bot's own goals. The defensive tactics it knows
+  // and the checks in steer stay in charge.
+  function mimicThink(t) {
+    const { w, g } = t, want = mind.ask(g, w);
+    t.goal = w.angle + want.turn;
+    t.goalW = CFG.MIMIC_WEIGHT;
+    t.boost = want.boost > CFG.MIMIC_BOOST;
+    t.mode = 'mimic';
+    t.edgeTurns = true;
+    gatherHeads(t);
+    noticeCoil(t);
+    evadeCutters(t);
+    w.ai.mode = t.mode;
+    planGhosts(t);
+    if (!t.circled && isCareful(w, g)) t.room = (a, boosted) => roomAhead(t, a, boosted);
+    steer(t);
+  }
+
+  // Always careful, network bots would be next to impossible to trap, so each is careful only in some of
+  // the seconds. Which ones follows from its id and the time: worlds replay, and no random number is drawn.
+  const isCareful = (w, g) => hash01(w.id, Math.floor(g.time + w.id * 0.37)) < CFG.MIMIC_CARE[g.settings.difficulty];
+
+  // Going toward heading a, could w still turn round MIMIC_ROOM seconds later? This keeps it out of gaps
+  // narrower than its turning circle, whatever lures it in.
+  const ROOM_WEIGHT = 4.5; // more than any goal is worth, less than hitting something close by
+  function roomAhead(t, a, boosted) {
+    const { w, g, ghost } = t, rad = w.r + 6, step = 1.5 * rad;
+    const p = reachPath(w, a, boosted), far = p.v * CFG.MIMIC_ROOM;
+    const hit = (x, y, tau) => hitAt(g, w, x, y, rad) || (ghost && ghostHit(ghost, x, y, rad, tau));
+    for (let d = Math.min(step, far); ; d = Math.min(d + step, far)) {
+      const q = reachAt(p, d);
+      if (hit(q.x, q.y, d / p.v)) return false;
+      if (d >= far) break;
+    }
+    const { x, y } = reachAt(p, far), a1 = w.angle + (far < p.s1 ? far / p.k : p.d);
+    const n = reachPath(w, a, false), k = Math.abs(n.k), turns = Math.max(4, Math.ceil((Math.PI * k) / step)); // round at normal speed
+    for (const side of [1, -1]) {
+      let clear = true;
+      for (let i = 1; i <= turns && clear; i++) {
+        const th = (side * Math.PI * i) / turns;
+        clear = !hit(x + side * k * (Exact.sin(a1 + th) - Exact.sin(a1)), y - side * k * (Exact.cos(a1 + th) - Exact.cos(a1)), CFG.MIMIC_ROOM + (Math.abs(th) * k) / n.v);
+      }
+      if (clear) return true;
+    }
+    return false;
+  }
+
+  // Would the turn toward heading a, as wide as w really turns, carry it into the edge? steer judges
+  // headings along straight lines, so gliding along the edge a network bot asked to turn back could do it
+  // through the edge. Other bots rarely come that close: their goals keep away from it.
+  const EDGE_WEIGHT = 12; // like hitting something right ahead
+  const EDGE_SQUEEZE = 3;
+  // How much of the direction (c, s) leads outward, from -1 to 1; 0 away from the edge.
+  function outward(w, g, c, s) {
+    const m = Exact.hypot(w.sx[0], w.sy[0]);
+    return m > g.R - 3 * w.r ? (c * w.sx[0] + s * w.sy[0]) / m : 0;
+  }
+  function turnsIntoEdge(w, g, a) {
+    const p = reachPath(w, a, w.boosting), now = Exact.hypot(p.hx, p.hy), k = Math.abs(p.k);
+    if (now + 2 * k < g.R - w.r) return false; // too far away for any turn
+    // Heading outward, it goes a little farther out even in the best turn: that much is no reason to refuse one.
+    const out = Math.max(0, Exact.cos(w.angle) * p.hx + Exact.sin(w.angle) * p.hy) / Math.max(now, 1);
+    const lim = Math.max(g.R - w.r, now + k * (1 - Math.sqrt(Math.max(0, 1 - out * out))) + 2);
+    const n = Math.ceil(Math.abs(p.d) / 0.3);
+    for (let i = 1; i <= n; i++) {
+      const q = reachAt(p, (p.s1 * i) / n);
+      if (q.x * q.x + q.y * q.y > lim * lim) return true;
+    }
+    return false;
   }
 
   // What every step needs, and the plan they build. Not saved: rebuilt every think.
@@ -860,6 +943,8 @@
       goal: null, goalW: 0, boost: false, mode: 'wander',
       headMass: 0, ignore: null, // set while going head-on
       threatPath: null, // sharp bots: the coming paths of every cutter
+      edgeTurns: false, // network bots: reject turns through the edge
+      room: null, // careful network bots: (heading, boosted) => could it still turn round (#260)
       circled: null, // { o, cx, cy, rho, dir } while a coil escape runs (#94)
     };
   }
@@ -1348,6 +1433,12 @@
           if (blocked(hx + c * d, hy + s * d, d, mySpeed)) { danger = SAMPLE_W[j]; break; }
         }
       }
+      if (t.edgeTurns) {
+        if (danger < EDGE_WEIGHT && turnsIntoEdge(w, g, a)) danger = EDGE_WEIGHT;
+        // Squeezed between the edge and a body, every heading is blocked: then the less far out, the better.
+        if (danger >= EDGE_WEIGHT) danger += EDGE_SQUEEZE * Math.max(0, outward(w, g, c, s));
+      }
+      if (t.room && danger < ROOM_WEIGHT && !t.room(a, false)) danger = ROOM_WEIGHT;
       const score = -danger + goalW * Exact.cos(angleDiff(a, goal)) - 0.25 * Math.abs(angleDiff(w.angle, a));
       if (dense) dense.push(k === N && cleared !== null ? [a, score, 0, true] : [a, score, danger]);
       if (score > bestS) { bestS = score; bestA = a; bestD = danger; }
@@ -1374,7 +1465,7 @@
       for (const e of dense) if ((e[3] || e[2] > 0) && e[1] > bestS) { bestS = e[1]; bestA = e[0]; bestD = e[2]; }
     }
     w.targetAngle = bestA;
-    w.wantBoost = t.boost && bestD === 0;
+    w.wantBoost = t.boost && bestD === 0 && !(t.room && !t.room(bestA, true));
     // A boost turns wider and goes farther: bots with reach check, closely, the path a boost would
     // really take, as far as a boost carries them, whether or not they are boosting already (#149).
     // Headings themselves are still judged along straight lines: judging them along reachable paths
@@ -1547,7 +1638,7 @@
           born: r2(w.born),
           peak: r2(w.peak),
           // Only the saved bot state; tactic state (mode, coil) is re-picked after loading (#78).
-          ai: w.ai ? { skill: w.ai.skill, aggro: w.ai.aggro, interval: w.ai.interval, wx: w.ai.wx, wy: w.ai.wy, prey: w.ai.prey ? w.ai.prey.id : 0, huntUntil: w.ai.huntUntil } : null,
+          ai: w.ai ? { skill: w.ai.skill, aggro: w.ai.aggro, interval: w.ai.interval, wx: w.ai.wx, wy: w.ai.wy, prey: w.ai.prey ? w.ai.prey.id : 0, huntUntil: w.ai.huntUntil, ...(w.ai.mimic ? { mimic: true } : {}) } : null,
           sx: w.sx.map(r1),
           sy: w.sy.map(r1),
         })),
@@ -1570,7 +1661,7 @@
           id: d.id, name: d.name, skin: SKINS[d.skin], isPlayer: d.isPlayer === true, mass: d.mass,
           angle: d.angle, targetAngle: d.targetAngle, kills: d.kills, eaten: d.eaten, dropAcc: d.dropAcc,
           shield: d.shield, pw: d.pw, time: d.born, peak: d.peak,
-          ai: d.ai ? { skill: d.ai.skill, aggro: d.ai.aggro, interval: d.ai.interval, wx: d.ai.wx, wy: d.ai.wy, prey: d.ai.prey, huntUntil: d.ai.huntUntil } : null,
+          ai: d.ai ? { skill: d.ai.skill, aggro: d.ai.aggro, interval: d.ai.interval, wx: d.ai.wx, wy: d.ai.wy, prey: d.ai.prey, huntUntil: d.ai.huntUntil, ...(d.ai.mimic ? { mimic: true } : {}) } : null,
           sx: d.sx.slice(), sy: d.sy.slice(), worldR: this.R, rng: this.rng,
         });
         byId.set(w.id, w);
@@ -1666,8 +1757,22 @@
         time: this.time,
         ai: { skill, aggro: Math.min(1, rand(this.rng, d.aggro[0], d.aggro[1]) + tough), interval: 0.32 - 0.22 * skill, wx: wp.x, wy: wp.y, prey: null, huntUntil: 0 },
       });
+      if (!giant) this.makeMimic(w);
       this.worms.push(w);
       return w;
+    }
+
+    // A new bot becomes a network bot (#260) while there are fewer than the level's share. Draws no random
+    // number, so worlds without network bots play out as if there were no such thing.
+    makeMimic(w) {
+      const share = CFG.MIMIC_SHARE[this.settings.difficulty];
+      if (mind === null || !share) return;
+      let n = 0;
+      for (const o of this.worms) if (o.ai && o.ai.mimic && !o.dead) n++;
+      if (n >= Math.round(this.botTarget() * share)) return;
+      w.ai.mimic = true;
+      w.ai.skill = 1;
+      w.ai.interval = 0.1; // the network learned from ten moments a second
     }
 
     spawnPlayer(name, skinIndex) {
@@ -1704,7 +1809,7 @@
         if (w.thinkT <= 0) {
           botThink(w, this);
           w.thinkT = w.ai.interval * rand(this.rng, 0.8, 1.2);
-          if (sharp) w.thinkT = Math.max(0.04, w.thinkT * sharp.think); // saved ai.interval stays the base (#110)
+          if (sharp && !byNetwork(w)) w.thinkT = Math.max(0.04, w.thinkT * sharp.think); // saved ai.interval stays the base (#110)
         }
       }
 
@@ -2044,12 +2149,13 @@
     return 'classic';
   }
 
-  // Names this exact engine: a hash of its own source text, the same in every browser, from disk and
-  // in Node. A recording (#242) only replays with the engine that made it.
+  // Names this exact engine, with the network its bots use if there is one (#260): a hash of the source text
+  // and the network, the same in every browser, from disk and in Node. A recording (#242) only replays with
+  // the engine and the network that made it.
   let ownId = null;
   function engineId() {
     if (ownId) return ownId;
-    const text = engine.toString();
+    const text = engine.toString() + (mind ? mind.id : '');
     let a = 2166136261, b = 3339451269;
     for (let i = 0; i < text.length; i++) {
       const c = text.charCodeAt(i);
@@ -2060,7 +2166,7 @@
   }
 
   root.WormEngine = {
-    Exact, engineId, BOT_NAMES,
+    Exact, engineId, useMind, BOT_NAMES,
     CFG, SKINS, PICKABLE_SKINS, SAVE_APP_IDS, MIN_BOTS, MAX_BOTS, MODES, modeOf, arenaRadius, giantCount, DIFFICULTY, DIFFICULTIES, difficultyOf, TACTICS, SPECIALS, validateSnapshot, seasonalTheme,
     freshHabits, validHabits, recordHabit, habitBias, habitBoost,
     Game, Worm, botThink, knowsTactic, predictHead, reachPath, reachAt, freedom, radiusFor, lengthFor, foodRadius, angleDiff, TAU,

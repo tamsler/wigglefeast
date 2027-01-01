@@ -1,0 +1,293 @@
+// Network bots (#260): what they see and answer, how many there are, how they steer, saves and identity.
+// Runs with made-up networks, so it doesn't depend on the one that ships (mind-data.js).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { clone, fixture, scene } = require('./helpers/engine');
+const E = globalThis.WormEngine, PLAIN = E.engineId();
+require('../mind.js');
+const M = globalThis.WormMind, { Game, CFG } = E;
+const { INPUTS, see } = require('../tools/neural/see.js');
+const network = require('../tools/neural/network.js');
+const { shipped } = require('../tools/neural/ship.js');
+
+const SHIP = path.join(__dirname, '..', 'tools', 'neural', 'ship.js');
+const fileOf = (...seeds) => network.write(seeds.map((s) => network.create(INPUTS, s)));
+// A network that always gives the same answer, or asks ask(g, w).
+const say = (turn, boost = 0) => E.useMind({ id: 'made up', ask: typeof turn === 'function' ? turn : () => ({ turn, boost }) });
+const none = () => E.useMind(null);
+const mimics = (g) => g.worms.filter((w) => w.ai && w.ai.mimic && !w.dead);
+const world = (difficulty, botCount, mode = 'classic', seed = 5) => new Game({ botCount, difficulty, mode }, null, { seed });
+const play = (g, seconds, each = () => {}) => { for (let i = 0; i < seconds * 60; i++) { g.update(1 / 60); each(i); } return g; };
+const exact = (g) => JSON.stringify(g.worms.map((w) => [w.id, w.name, w.sx[0], w.sy[0], w.angle, w.mass]));
+// A level's share of careful seconds replaced, so that it is always (1) or never (0) careful.
+function withCare(level, share, fn) {
+  const was = CFG.MIMIC_CARE[level];
+  CFG.MIMIC_CARE[level] = share;
+  try { return fn(); } finally { CFG.MIMIC_CARE[level] = was; }
+}
+test.afterEach(none);
+
+test('a network bot sees and answers exactly what the training tools do', () => {
+  const text = fileOf(1, 2), nets = network.read(text), inGame = M.load(JSON.parse(text));
+  const g = world('hard', 40);
+  let compared = 0, seen = 0;
+  play(g, 20, (i) => {
+    if (i % 60) return;
+    for (const w of g.worms) {
+      const window = M.windowOf(w), x = see(E, g, w, window), y = M.see(g, w, window);
+      assert.deepEqual(y, x, `worm ${w.id} at ${i / 60} s`);
+      seen += x.filter((v) => v !== 0).length;
+      const a = network.answer(nets, x), b = M.answer(inGame, y);
+      assert.ok(Math.abs(a.boost - b.boost) < 1e-9 && a.turns.every((v, k) => Math.abs(v - b.turns[k]) < 1e-9));
+      compared++;
+    }
+  });
+  assert.ok(compared > 500 && seen > 50 * compared, `${compared} compared, ${seen} numbers`);
+});
+
+test('of a turn to either side, the likelier side is taken, never the middle', () => {
+  const turns = new Float64Array(network.CLASSES);
+  turns[network.classOf(-1.8)] = 0.45; turns[network.classOf(1.8)] = 0.55;
+  assert.ok(M.pickTurn(turns) > 1.5);
+  turns.reverse();
+  assert.ok(M.pickTurn(turns) < -1.5);
+  turns.fill(0); turns[network.classOf(0)] = 1;
+  assert.equal(M.pickTurn(turns), 0);
+});
+
+test('a network bot sees only its window, and not who is the player', () => {
+  const at = (x, player) => {
+    const { game, worms: [w, o] } = scene('hard', [{ mass: 400, x: 0, y: 0, angle: 0, ai: {} }, { mass: 200, x, y: 0, angle: 0, ai: player ? null : {} }], 60);
+    if (player) { o.isPlayer = true; game.player = o; }
+    o.targetAngle = player ? 2 : 0; // steering input is not for its eyes
+    return M.see(game, w, M.windowOf(w));
+  };
+  const alone = (() => { const { game, worms: [w] } = scene('hard', [{ mass: 400, x: 0, y: 0, angle: 0, ai: {} }], 60); return M.see(game, w, M.windowOf(w)); })();
+  assert.notDeepEqual(at(500), alone);
+  assert.deepEqual(at(2500), alone);
+  assert.deepEqual(at(500, true), at(500, false));
+});
+
+test('one in five bots on normal and hard, none on easy, and never a starting giant', () => {
+  say(0);
+  for (const [level, bots, want] of [['normal', 30, 6], ['hard', 30, 6], ['hard', 150, 30], ['hard', 5, 1], ['easy', 30, 0], ['easy', 150, 0]]) {
+    const g = world(level, bots), m = mimics(g);
+    assert.equal(m.length, want, `${level}, ${bots} bots`);
+    assert.ok(m.every((w) => w.mass < CFG.GIANT_MIN_MASS));
+  }
+});
+
+test('the share is kept as they die, and grows with Survival', () => {
+  say(0);
+  const g = world('hard', 30);
+  for (const w of mimics(g)) g.die(w, null, 'edge');
+  assert.equal(mimics(g).length, 0);
+  play(g, 5);
+  assert.equal(mimics(g).length, 6);
+
+  const s = world('hard', 30, 'survival');
+  s.spawnPlayer('You', 0);
+  s.survivalLevel = () => 6; // 45 bots
+  for (let i = 0; i < 60 && s.worms.filter((w) => w.ai).length < 45; i++) { s.player.shield = 9; play(s, 1); }
+  play(s, 5);
+  assert.equal(s.botTarget(), 45);
+  assert.ok(mimics(s).length >= 8 && mimics(s).length <= 9, `${mimics(s).length}`); // one may be on its way back
+});
+
+test('without a network, and on easy with one, worlds play out as if there were no network bots', () => {
+  for (const level of ['easy', 'normal', 'hard']) {
+    none();
+    const g = play(world(level, 30), 15);
+    assert.equal(mimics(g).length, 0);
+    M.load(JSON.parse(fileOf(1)));
+    const same = exact(play(world(level, 30), 15)) === exact(g);
+    assert.equal(same, level === 'easy', level);
+  }
+});
+
+test('they plan 10 times a second on both levels', () => {
+  for (const level of ['normal', 'hard']) {
+    let asked = 0;
+    const { game } = scene(level, [{ mass: 100, x: 0, y: 0, angle: 0, ai: { mimic: true } }], 30);
+    say(() => { asked++; return { turn: 0.5, boost: 0 }; });
+    play(game, 10);
+    assert.ok(asked >= 80 && asked <= 110, `${level}: ${asked}`);
+  }
+});
+
+test('they go where the network says, unless a body is in the way', () => {
+  const think = (turn, wall) => {
+    const worms = [{ mass: 100, x: 0, y: 0, angle: 0, ai: { mimic: true } }];
+    if (wall) worms.push({ mass: 30000, x: 110, y: 600, angle: Math.PI / 2, ai: {} }); // its body lies across the way
+    const { game, worms: [w] } = scene('normal', worms, 60);
+    say(turn, 1);
+    withCare('normal', 0, () => E.botThink(w, game));
+    return w;
+  };
+  assert.ok(Math.abs(think(1.2, false).targetAngle - 1.2) < 0.35); // turning costs a little, so it stops a little short
+  assert.equal(think(0, false).wantBoost, true);
+  const w = think(0, true);
+  assert.ok(Math.abs(w.targetAngle) > 0.5, `${w.targetAngle}`);
+  assert.equal(think(0, false).ai.mode, 'mimic');
+});
+
+test('on hard they evade a cutter whatever the network says, and hold no hunt', () => {
+  const { game, worms: [w] } = scene('hard', [
+    { mass: 300, x: 0, y: 0, angle: 0, ai: { mimic: true, aggro: 1 } },
+    { mass: 900, x: 170, y: -170, angle: Math.PI / 2, ai: {} },
+  ], 60);
+  say(0, 0);
+  E.botThink(w, game);
+  assert.equal(w.ai.mode, 'evade');
+  assert.equal(w.ai.prey, null);
+});
+
+// Gliding along the edge, a bot was told to turn back and did it through the edge, because headings are
+// judged along straight lines. About 1 in 7 of them died that way.
+test('they don\'t turn back through the edge', () => {
+  for (const level of ['normal', 'hard']) for (const side of [1, -1]) {
+    const R = E.arenaRadius(5), r = E.radiusFor(20000); // the arena of a scene
+    const { game, worms: [w] } = scene(level, [{ mass: 20000, x: 0, y: side * (R - r - 40), angle: side * 0.35, ai: { mimic: true } }]);
+    assert.equal(game.R, R);
+    // Back the way it came and a little inward: the shortest turn there goes outward, through the edge.
+    say((g, o) => ({ turn: E.angleDiff(o.angle, side * (Math.PI + 0.3)), boost: 0 }));
+    withCare(level, 0, () => play(game, 3));
+    assert.equal(w.dead, false, `${level}, side ${side}`);
+  }
+});
+
+test('they don\'t boost into the edge', () => {
+  for (const level of ['normal', 'hard']) for (const mass of [100, 20000]) {
+    const R = E.arenaRadius(5), { game, worms: [w] } = scene(level, [{ mass, x: R - E.radiusFor(mass) - 220, y: 0, angle: 0, ai: { mimic: true } }]);
+    say((g, o) => ({ turn: E.angleDiff(o.angle, 0), boost: 1 })); // straight at it, always boosting
+    withCare(level, 0, () => play(game, 4));
+    assert.equal(w.dead, false, `${level}, mass ${mass}`);
+  }
+});
+
+test('squeezed between the edge and a body, they run along the edge', () => {
+  const R = E.arenaRadius(5), r = E.radiusFor(5000), y = R - r - 4;
+  const { game, worms: [w, o] } = scene('normal', [
+    { mass: 5000, x: 0, y, angle: 0.15, ai: { mimic: true } }, // already a little outward
+    { mass: 5000, x: 500, y: y - 2 * r - 12, angle: 0, ai: {} },
+  ]);
+  say(0);
+  withCare('normal', 0, () => E.botThink(w, game));
+  assert.ok(w.targetAngle < 0.1 && w.targetAngle > -0.5, `${w.targetAngle}`);
+  assert.ok(o.sx.length > 20);
+});
+
+// A dead end: one long, still body around a passage, with the bot lured to its far end.
+function deadEnd(mass, narrow, seed) {
+  const g = new Game({ botCount: 30, difficulty: 'hard', mode: 'classic' }, null, { seed }), [bot, wall] = g.worms;
+  g.spawnBot = () => {};
+  const r = E.radiusFor(mass), turn = 230 / (5.4 / (1 + (r - 14) / 45)), gap = narrow * (2 * turn + 2 * r), h = gap / 2 + 30, depth = Math.max(900, 8 * r + 4 * turn), x0 = -1200;
+  Object.assign(bot, { mass, r, shield: 0, angle: ((seed % 5) - 2) * 0.04 });
+  Object.assign(bot.ai, { mimic: true, skill: 1, interval: 0.1 });
+  bot.sx = Array.from({ length: 30 }, (_, i) => x0 - 150 - r - i * r * 0.42); bot.sy = bot.sx.map(() => 0);
+  bot.updateBounds();
+  Object.assign(wall, { mass: 5e6, r: 30, ai: null, shield: 0, update() {}, sx: [], sy: [] });
+  const add = (x, y) => { wall.sx.push(x); wall.sy.push(y); };
+  for (let x = x0; x < x0 + depth; x += 12) add(x, -h);
+  for (let y = -h; y < h; y += 12) add(x0 + depth, y);
+  for (let x = x0 + depth; x > x0; x -= 12) add(x, h);
+  wall.updateBounds();
+  Object.assign(g, { worms: [bot, wall], food: [], powerups: [], specials: [], powerupTarget: 0, specialTarget: 0, foodTarget: 0 });
+  g.rebuildSegGrid(); g.rebuildFoodGrid();
+  say((_, w) => ({ turn: E.angleDiff(w.angle, Math.atan2(-w.sy[0], x0 + depth - w.sx[0])), boost: 0 }));
+  for (let i = 0; i < 60 * 14 && !bot.dead; i++) { g.update(1 / 60); bot.mass = mass; }
+  return !bot.dead;
+}
+test('careful, they stay out of dead ends or get out; careless, they can be trapped', () => {
+  const alive = (care) => withCare('hard', care, () => {
+    let n = 0;
+    for (const mass of [100, 1000, 10000]) for (const narrow of [0.6, 0.8, 1]) for (let s = 0; s < 3; s++) if (deadEnd(mass, narrow, 900 + s)) n++;
+    return n;
+  });
+  const careful = alive(1), careless = alive(0);
+  assert.ok(careful >= 22, `${careful} of 27 alive when careful`);
+  assert.ok(careless <= 9, `${careless} of 27 alive when careless`);
+});
+
+test('they are careful in about 40% of the seconds on normal and 60% on hard', () => {
+  for (const [level, share] of [['normal', 0.4], ['hard', 0.6]]) {
+    const { game, worms: [w] } = scene(level, [{ mass: 100, x: 0, y: 0, angle: 0, ai: { mimic: true } }], 60);
+    say(0);
+    let careful = 0, n = 0;
+    const plan = CFG.MIMIC_ROOM;
+    for (w.id = 1; w.id <= 20; w.id++) for (let s = 0; s < 60; s++) {
+      game.time = s + 0.5;
+      let asked = false;
+      Object.defineProperty(CFG, 'MIMIC_ROOM', { configurable: true, get() { asked = true; return plan; } }); // read only by the check
+      E.botThink(w, game);
+      n++; if (asked) careful++;
+    }
+    Object.defineProperty(CFG, 'MIMIC_ROOM', { configurable: true, writable: true, enumerable: true, value: plan });
+    assert.ok(Math.abs(careful / n - share) < 0.05, `${level}: ${careful / n}`);
+  }
+});
+
+test('they are saved with the world, and older saves and missing networks are fine', () => {
+  say(0.1);
+  const g = play(world('hard', 30), 2), ids = mimics(g).map((w) => w.id), snap = clone(g);
+  assert.equal(ids.length, 6);
+  assert.deepEqual(mimics(new Game(null, clone(snap), { seed: 1 })).map((w) => w.id), ids);
+  assert.ok(snap.worms.every((w) => !w.ai || w.ai.mimic === true || !('mimic' in w.ai)));
+
+  none();
+  const h = new Game(null, clone(snap), { seed: 1 });
+  play(h, 5);
+  assert.ok(mimics(h).every((w) => w.ai.mode !== 'mimic'), 'ordinary bots without a network');
+
+  for (const bad of [false, 1, 'true', null, {}]) {
+    const s = clone(snap);
+    s.worms.find((w) => w.ai).ai.mimic = bad;
+    assert.throws(() => E.validateSnapshot(s), /bot state/, JSON.stringify(bad));
+  }
+  say(0);
+  const old = new Game(null, fixture().world, { seed: 1 });
+  assert.equal(mimics(old).length, 0);
+});
+
+test('the engine\'s identity covers the network and mind.js', () => {
+  assert.equal(E.engineId(), PLAIN);
+  const id = (text) => { M.load(JSON.parse(text)); return E.engineId(); };
+  const one = id(fileOf(1)), other = JSON.parse(fileOf(1)), w = Buffer.from(other.networks[0][1].w, 'base64');
+  assert.match(one, /^[0-9a-f]{16}$/);
+  assert.notEqual(one, PLAIN);
+  w.writeFloatLE(w.readFloatLE(40) + 1e-4, 40);
+  other.networks[0][1].w = w.toString('base64');
+  assert.notEqual(id(JSON.stringify(other)), one, 'one weight is different');
+  assert.equal(id(fileOf(1)), one, 'the same again');
+  none();
+  assert.equal(E.engineId(), PLAIN);
+});
+
+test('ship.js writes the network and nothing else, and refuses what isn\'t one', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wigglefeast-ship-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const from = path.join(dir, 'network.json'), to = path.join(dir, 'mind-data.js'), ship = () => spawnSync(process.execPath, [SHIP, from, to], { encoding: 'utf8' });
+  fs.writeFileSync(from, JSON.stringify({ ...JSON.parse(fileOf(1, 2)), player: 'Robin', date: '2026-12-31' }));
+  assert.equal(ship().status, 0);
+  const text = fs.readFileSync(to, 'utf8');
+  assert.doesNotMatch(text, /Robin|2026-12-31/);
+  (0, eval)(text); // as the page loads it
+  const id = E.engineId();
+  M.load(JSON.parse(fileOf(1, 2)));
+  assert.equal(E.engineId(), id);
+
+  const bad = JSON.parse(fileOf(1));
+  bad.networks[0].pop();
+  for (const [name, content] of [['no JSON', 'hello'], ['another file', '{"app":"wigglefeast","kind":"save"}'], ['a layer missing', JSON.stringify(bad)]]) {
+    fs.writeFileSync(from, content);
+    const r = ship();
+    assert.equal(r.status, 1, name);
+    assert.match(r.stderr, /Nothing was written/);
+    assert.equal(fs.readFileSync(to, 'utf8'), text, name);
+  }
+  assert.throws(() => shipped('{}'), /Not a network file/);
+});

@@ -35,8 +35,9 @@ Head-on collisions are won by the bigger worm. The red ring is the arena edge. B
 
 - **Score and rank** (bottom left), and the **leaderboard** (top right): the top 10, plus your own place if you're not in it.
 - **Power-up badges** sit next to the minimap; a badge's ring drains as time runs out, and it blinks in the last 3 seconds.
-- **Minimap** (top left): a density map that shades where other worms are crowded across the whole arena, without marking any single worm. You're the red-orange dot.
-- **Names:** ⚔ and a count show how many worms a worm has killed, and a bot that's coming after you for cutting it off has its name in red-orange.
+- **Minimap** (top left): a density map that shades where other worms are crowded across the whole arena, without marking any single worm. You're the red-orange dot, and network bots are small yellow ones.
+- **Names:** a bot that's coming after you for cutting it off has its name in red-orange. The leaderboard shows everyone's kills.
+- **Network bots** have a nerve in their skin, in the skin's own colour, which fans out into the head and has signals of light running down it (Low graphics shows it without the signals).
 - **Messages** pop up for your kills, your power-ups, and when the #1 worm is taken down. After you die, the camera follows the worm that was on top until you play again (or until that worm dies).
 
 ## Menu
@@ -57,11 +58,13 @@ Hard bots also **learn how you escape a cut-off**, across games: whether you usu
 
 Bots that read other worms (some on Normal, all on Hard) keep their distance from a worm they just saw kill, and hold a grudge against one that tried to cut them off: they come after it if they can (never more than two at once), or keep away if it's too big. That includes you: cut a bot off and it may come after you for a while.
 
+**Network bots:** on Normal and Hard, one in five bots doesn't follow rules but steers with a small neural network, trained on recorded games of the game's author. It decides where to go and when to boost; the checks against running into things stay in charge. Part of the time they make sure they could still turn round, so they aren't easy to trap, but it can be done. The network is part of the game and doesn't change or learn while you play. See [tools/neural/README.md](tools/neural/README.md).
+
 Bots only use what you could see on screen, never your steering input, and treat you like any other worm.
 
 The engine has its own `sin`, `cos`, `pow` and so on (`Exact` in `engine.js`), because browsers and Node differ in the last digit of the built-in ones, which is enough to make the same world play out differently. World code must use those, so that a recorded run replays exactly.
 
-Difficulty and growth numbers live near the top of `engine.js` (`CFG`, `DIFFICULTY`, including each level's tactic shares). `node tools/balance.js` runs headless worlds and reports survival, kills (by the killer's tactic), bot sizes and time per tick for each level; `--set` tries other values without editing the engine (for example `--set hard.tactics.coil=0`). Each report prints its seed; `--seed` replays the same worlds, so two settings can be compared on identical runs.
+Difficulty and growth numbers live near the top of `engine.js` (`CFG`, `DIFFICULTY`, including each level's tactic shares). `node tools/balance.js` runs headless worlds and reports survival, kills (by the killer's tactic), bot sizes and time per tick for each level; `--set` tries other values without editing the engine (for example `--set hard.tactics.coil=0`). Each report prints its seed; `--seed` replays the same worlds, so two settings can be compared on identical runs. It has no network bots unless you add `--network on`.
 
 ## Saving
 
@@ -79,6 +82,7 @@ Storage keys: `wormarena.world`, `wormarena.profile`, `wormarena.settings`, `wor
 ## Files
 
 - `engine.js`: simulation (worms, food, collisions, bot AI). No DOM, so it can run headless in Node.
+- `mind.js`: what network bots see and how their network answers. `mind-data.js` is the network itself, written by `tools/neural/ship.js`.
 - `main.js`: canvas rendering, camera, input, HUD and menus.
 - `eye.js`: the eye view, drawn with WebGL 2.
 - `recorder.js`: records your runs when you ask for it, and replays them exactly. Its replay also runs in Node.
@@ -115,7 +119,7 @@ No dependencies: Node 22+ and Google Chrome (set `CHROME_PATH` if it isn't in th
 
 CI splits the files into five parallel shards balanced by duration: `node tests/shard.js 2/5` runs shard 2 locally. Every file runs in exactly one shard, and a new file needs no setup. Add a slow one to `SECONDS` in `tests/shard.js` to keep the shards even.
 
-- The engine tests run headlessly. `tests/simulation.test.js` runs whole worlds on every difficulty and at 150 bots. `tests/engine.test.js` covers save round trips and save validation, growth and shedding, food and power-ups. `tests/bots.test.js` tests each bot tactic in a hand-built scene, `tests/habits.test.js` learning the player's habits, and `tests/coil.test.js` coil escape. `tests/exact.test.js` checks the engine's own maths and `tests/recorder.test.js` recordings and their replay. `tests/neural.test.js` covers training on recordings. Shared helpers are in `tests/helpers/engine.js`.
+- The engine tests run headlessly. `tests/simulation.test.js` runs whole worlds on every difficulty and at 150 bots. `tests/engine.test.js` covers save round trips and save validation, growth and shedding, food and power-ups. `tests/bots.test.js` tests each bot tactic in a hand-built scene, `tests/habits.test.js` learning the player's habits, and `tests/coil.test.js` coil escape. `tests/exact.test.js` checks the engine's own maths and `tests/recorder.test.js` recordings and their replay. `tests/neural.test.js` covers training on recordings, and `tests/mind.test.js` network bots. Shared helpers are in `tests/helpers/engine.js`.
 - `tests/browser/` drives headless Chrome through the DevTools protocol:
   - imports and stored-data safety, and one window at a time
   - real keyboard, mouse and touch input, and boosting

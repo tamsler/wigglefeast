@@ -43,19 +43,11 @@ test('reputation tags', async (t) => {
   };
   let drawn = await capture();
 
-  await t.test("a worm's total kills show after its name (#126)", () => {
-    assert.ok(drawn(names[0]).some((x) => x.text === `${names[0]} \u2694\uFE0F2`), JSON.stringify(drawn(names[0]).slice(0, 2)));
-  });
-
-  await t.test('a worm with no kills has no tag', () => {
-    const d = drawn(names[1]);
-    assert.ok(d.length > 0 && d.every((x) => x.text === names[1]), JSON.stringify(d.slice(0, 2)));
-  });
-
-  await t.test("kills don't fade: a minute later the tag is the same (#126)", async () => {
-    await page.eval('window.__game.time += 61');
-    drawn = await capture();
-    assert.ok(drawn(names[0]).some((x) => x.text === `${names[0]} \u2694\uFE0F2`), JSON.stringify(drawn(names[0]).slice(0, 2)));
+  await t.test('names show no kills, whether or not the worm has any', () => {
+    for (const name of names.slice(0, 2)) {
+      const d = drawn(name);
+      assert.ok(d.length > 0 && d.every((x) => x.text === name), JSON.stringify(d.slice(0, 2)));
+    }
   });
 
   await t.test("the player's own name has no tag, however many kills (#193)", async () => {

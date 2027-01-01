@@ -17,6 +17,7 @@ const SECONDS = {
   'tests/habits.test.js': 9,
   'tests/bots.test.js': 5,
   'tests/coil.test.js': 3,
+  'tests/mind.test.js': 8, // network bots (#260)
   'tests/browser/layout.test.js': 37,
   'tests/browser/tabs.test.js': 29,
   'tests/browser/bots.test.js': 13,
@@ -24,7 +25,8 @@ const SECONDS = {
   'tests/browser/updates.test.js': 70, // Chrome waits ~60 s before the first update check (#220)
   'tests/browser/recording.test.js': 45, // plays runs in real time (#242)
   'tests/browser/recording-settings.test.js': 30,
-  'tests/browser/same-world.test.js': 20, // 90 s worlds in Chrome and in Node (#242)
+  'tests/browser/network-bots.test.js': 8, // (#260)
+  'tests/browser/same-world.test.js': 30, // 90 s worlds in Chrome and in Node (#242)
   'tests/recorder.test.js': 10,
   'tests/neural.test.js': 20, // trains small networks (#244)
   'tests/browser/settings.test.js': 40, // Settings screen (#13), includes a 15 s frame-time check

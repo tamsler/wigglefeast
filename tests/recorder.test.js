@@ -12,6 +12,9 @@ require('../recorder.js');
 const E = globalThis.WormEngine, { CFG } = E, R = globalThis.WormRecorder;
 const { loadEngine, engines, checkFile } = require('../tools/neural/replay.js');
 const { record, exported } = require('./helpers/make-recording');
+const network = require('../tools/neural/network.js');
+const { INPUTS } = require('../tools/neural/see.js');
+const { shipped } = require('../tools/neural/ship.js');
 
 const SOURCE = fs.readFileSync(path.join(__dirname, '..', 'engine.js'), 'utf8');
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -151,6 +154,25 @@ test('the replay tool (#242)', async (t) => {
     const rec = record({ engine: loadEngine(older) });
     assert.equal(checkFile(file('d.json', exported(rec)), engines(repo), (l) => lines.push(l)), 0, lines.join('\n'));
     assert.match(lines[1], /matches at all .*engine from commit/);
+    // Network bots (#260): the engine and the network of the release that made it, not of a later one.
+    const mind = fs.readFileSync(path.join(__dirname, '..', 'mind.js'), 'utf8');
+    const data = [1, 2].map((s) => shipped(network.write([network.create(INPUTS, s)])));
+    const save = (files, message) => {
+      for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(repo, name), text);
+      git('add', '.');
+      git('commit', '-qm', message);
+    };
+    save({ 'mind.js': mind, 'mind-data.js': data[0] }, 'network bots');
+    save({ 'mind-data.js': data[1] }, 'another network');
+    const played = data.map((d) => record({ engine: loadEngine(SOURCE, mind, d), difficulty: 'hard' }));
+    assert.notEqual(played[0].engine, played[1].engine);
+    assert.ok(played[0].world.worms.some((w) => w.ai && w.ai.mimic));
+    lines.length = 0;
+    assert.equal(checkFile(file('n.json', exported(...played, rec)), engines(repo), (l) => lines.push(l)), 0, lines.join('\n'));
+    assert.match(lines[1], /engine from commit/, 'the earlier network');
+    assert.doesNotMatch(lines[2], /engine from commit/, 'the network in the working copy');
+    assert.match(lines[3], /engine from commit/, 'from before network bots');
+
     rec.engine = '0123456789abcdef';
     lines.length = 0;
     assert.equal(checkFile(file('e.json', exported(rec)), engines(repo), (l) => lines.push(l)), 1);

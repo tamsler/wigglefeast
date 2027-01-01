@@ -1,12 +1,14 @@
 /* Wigglefeast service worker: offline play and versioned releases.
    Bump VERSION for every release that changes a shipped file (a PR check enforces this).
    Never reuse a version; roll back by publishing the old code under a higher version. */
-const VERSION = '1.40.0';
+const VERSION = '1.41.0';
 const CACHE = `wigglefeast-${VERSION}`;
 const FILES = [
   'index.html',
   'style.css',
   'engine.js',
+  'mind.js',
+  'mind-data.js',
   'audio.js',
   'eye.js',
   'recorder.js',
