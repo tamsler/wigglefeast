@@ -50,10 +50,11 @@
 ## 7. Release
 
 - [x] 7.1 Take `mind-data.js` out of `.git/info/exclude` and commit everything. Verify that `mind-data.js` is in the commit, that it equals what `ship.js` makes from `networks/network-verdict-1.json`, that no recording or report is in the commit, and that `.github/scripts/check-version.sh origin/main` passes.
-- [ ] 7.2 Push, open the pull request with `Closes #260`, and run the `pr-reviewer` agent. Verify that the checks pass and that every finding is fixed or answered in the pull request.
+- [x] 7.2 Push, open the pull request with `Closes #260`, and run the `pr-reviewer` agent. Verify that the checks pass and that every finding is fixed or answered in the pull request.
 
 ## Workflow follow-up
 
-- Squash-merge, and check that the published game shows 1.41.0 and has network bots.
+- Squash-merge, and check that the published game shows 1.41.0 and has network bots. Done 2027-01-01: 6 of 30 on Normal and Hard, none on Easy.
+- The main specs are already up to date (#262), so archive without syncing them again.
 - Replay one recording made with 1.41.0 from the published game.
 - Archive this change. The prototype's branch and worktree can go after that, once the owner agrees.

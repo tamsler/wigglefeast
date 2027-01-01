@@ -235,7 +235,7 @@ test('prepared examples are kept, and made again when they no longer fit (#244)'
   const copy = path.join(tempDir(t), 'copy'), tools = path.join(copy, 'tools', 'neural'), dir = path.join(copy, 'networks', 'examples');
   fs.mkdirSync(tools, { recursive: true });
   for (const f of ['engine.js', 'recorder.js']) fs.copyFileSync(path.join(REPO, f), path.join(copy, f));
-  for (const f of fs.readdirSync(path.join(REPO, 'tools', 'neural'))) fs.copyFileSync(path.join(REPO, 'tools', 'neural', f), path.join(tools, f));
+  for (const f of fs.readdirSync(path.join(REPO, 'tools', 'neural')).filter((name) => name.endsWith('.js'))) fs.copyFileSync(path.join(REPO, 'tools', 'neural', f), path.join(tools, f));
   const file = write(copy, 'r.json', record({ seconds: 3, input: top, ids: { run: 'one' } }), record({ seconds: 4, input: top, ids: { run: 'two' } }));
   const script = `require(${JSON.stringify(path.join(tools, 'examples.js'))}).fromFiles([${JSON.stringify(file)}], { dir: ${JSON.stringify(dir)}, workers: +process.argv[1] })
     .then((r) => console.log(JSON.stringify([r.replayed, r.left, require('crypto').createHash('sha256').update(require('v8').serialize(r.used)).digest('hex')])))`;

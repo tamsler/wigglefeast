@@ -33,7 +33,7 @@ The world SHALL keep the configured number of bots (5–150), except in Survival
 - **THEN** the population stays at the lower of those two limits
 
 ### Requirement: Bot behaviour
-Each bot SHALL re-plan its heading several times per second, choosing among candidate headings by its goal (nearby food weighted by value and distance, power-ups, a hunted worm, fresh remains, or a wander point) and rejecting headings that lead into other worms' bodies, the path a nearby head is about to cover (for bots that anticipate), or the arena edge.
+Each bot SHALL re-plan its heading several times per second, choosing among candidate headings by its goal (nearby food weighted by value and distance, power-ups, a hunted worm, fresh remains, or a wander point; for network bots, the network's answer, see network-bots) and rejecting headings that lead into other worms' bodies, the path a nearby head is about to cover (for bots that anticipate), or the arena edge.
 
 #### Scenario: Obstacle ahead
 - **WHEN** another worm's body lies across a bot's path
@@ -44,7 +44,7 @@ Each bot SHALL re-plan its heading several times per second, choosing among cand
 - **THEN** it may steer ahead of that worm's head to cut it off, boosting when close
 
 ### Requirement: Difficulty
-Each bot SHALL get a skill and aggression value drawn from the selected difficulty (easy, normal, hard). Higher skill means faster re-planning, more candidate headings and farther look-ahead. The intended feel: easy is a calm arena for learning, normal has bots that eat efficiently and hunt now and then, and hard has bots that play like experienced players, for players who find Normal easy.
+Each bot SHALL get a skill and aggression value drawn from the selected difficulty (easy, normal, hard). Network bots (see network-bots) always have the highest skill, and don't use aggression. Higher skill means faster re-planning, more candidate headings and farther look-ahead. The intended feel: easy is a calm arena for learning, normal has bots that eat efficiently and hunt now and then, and hard has bots that play like experienced players, for players who find Normal easy.
 
 #### Scenario: Hard difficulty
 - **WHEN** a world is created on hard
@@ -52,7 +52,7 @@ Each bot SHALL get a skill and aggression value drawn from the selected difficul
 
 #### Scenario: Expert difficulty
 - **WHEN** a world is created on hard (the level that was Expert)
-- **THEN** every bot uses every tactic, and every bot has Hard sharpness
+- **THEN** every bot uses every tactic, except that network bots use only the defensive ones (see network-bots), and every bot has Hard sharpness
 
 #### Scenario: Expert start
 - **WHEN** a world is created on hard (the level that was Expert)
@@ -89,10 +89,10 @@ Every bot on hard SHALL have Hard sharpness, a property of the difficulty rather
 - **THEN** the reports are identical apart from time per tick
 
 ### Requirement: Sharp bots plan faster and look farther
-Compared with a bot of the same skill without Hard sharpness, a sharp bot SHALL re-plan its heading more often, consider more candidate headings, and look farther ahead along each candidate heading, checking it closely enough that a body crossing anywhere along that distance is noticed.
+Compared with a bot of the same skill without Hard sharpness, a sharp bot SHALL re-plan its heading more often, consider more candidate headings, and look farther ahead along each candidate heading, checking it closely enough that a body crossing anywhere along that distance is noticed. Network bots keep their own pace of 10 plans a second (see network-bots); the rest applies to them too.
 
 #### Scenario: Faster reactions
-- **WHEN** two bots of equal skill, one with Hard sharpness and one without, play for the same time
+- **WHEN** two bots of equal skill that aren't network bots, one with Hard sharpness and one without, play for the same time
 - **THEN** the sharp bot re-plans its heading more times
 
 #### Scenario: A thin body far ahead
@@ -114,7 +114,7 @@ Compared with a bot of the same skill without Hard sharpness, a sharp bot SHALL 
 - **THEN** the bot steers for a heading that clears both paths
 
 ### Requirement: Tactics by difficulty
-Each bot SHALL know a set of tactics fixed for its lifetime and drawn from its difficulty. Easy bots SHALL use no tactics. On normal, some bots SHALL use turn prediction, head anticipation, evasion, scavenging, head-on awareness and reading other worms. On hard, every bot SHALL use every tactic, including coiling, pinning, trapping, flanking, escaping coils, shadowing and learning the player's habits. Learning the player's habits SHALL be used on hard only.
+Each bot SHALL know a set of tactics fixed for its lifetime and drawn from its difficulty. Easy bots SHALL use no tactics. On normal, some bots SHALL use turn prediction, head anticipation, evasion, scavenging, head-on awareness and reading other worms. On hard, every bot SHALL use every tactic, including coiling, pinning, trapping, flanking, escaping coils, shadowing and learning the player's habits. Learning the player's habits SHALL be used on hard only. For network bots, see network-bots.
 
 #### Scenario: Easy has no tactics
 - **WHEN** a world is created on easy
@@ -126,11 +126,11 @@ Each bot SHALL know a set of tactics fixed for its lifetime and drawn from its d
 
 #### Scenario: Coil escape by level
 - **WHEN** worlds are created on each level
-- **THEN** no bot escapes coils on easy or normal, and every bot does on hard
+- **THEN** no bot escapes coils on easy or normal, and every bot does on hard, network bots included
 
 #### Scenario: Shadowing by level
 - **WHEN** worlds are created on each level
-- **THEN** no bot shadows on easy or normal, and every bot does on hard
+- **THEN** no bot shadows on easy or normal, and every bot except network bots does on hard
 
 ### Requirement: Earlier tactics stay the same
 Adding a tactic SHALL NOT change which of the earlier tactics any bot knows.

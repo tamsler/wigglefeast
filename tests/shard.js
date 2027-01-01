@@ -18,6 +18,7 @@ const SECONDS = {
   'tests/bots.test.js': 5,
   'tests/coil.test.js': 3,
   'tests/mind.test.js': 8, // network bots (#260)
+  'tests/learn.test.js': 1, // the small network to learn from (#262)
   'tests/browser/layout.test.js': 37,
   'tests/browser/tabs.test.js': 29,
   'tests/browser/bots.test.js': 13,
