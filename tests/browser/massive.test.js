@@ -156,5 +156,7 @@ test('camera zoom follows worm size (#163)', async (t) => {
   const plain = await settled();
   await page.eval('window.__player.pw.zoom = 60');
   const zoomed = await settled();
-  assert.ok(Math.abs(zoomed.z / plain.z - 0.62) <= 0.02, `zoom power-up: ${(zoomed.z / plain.z).toFixed(3)}x`);
+  // The worm may have grown since the first reading, which zooms out too: leave its size out of it.
+  const powerUp = (zoomed.z / zoomOf(zoomed.r)) / (plain.z / zoomOf(plain.r));
+  assert.ok(Math.abs(powerUp - 0.62) <= 0.02, `zoom power-up: ${powerUp.toFixed(3)}x`);
 });

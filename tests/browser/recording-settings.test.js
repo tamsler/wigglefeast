@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { sleep } = require('../helpers/browser');
-const { info, status, open, startSafe, shortPieces, play, quit, exportTo, tempDir } = require('../helpers/recording');
+const { info, status, note, openRecording, open, startSafe, shortPieces, play, quit, exportTo, tempDir } = require('../helpers/recording');
 
 test('recording is off unless the player switches it on (#242)', async (t) => {
   const page = await open(undefined);
@@ -22,7 +22,7 @@ test('recording is off unless the player switches it on (#242)', async (t) => {
   await t.test('switched on during a run, it starts with the next one, even after a reload', async () => {
     await page.startRun();
     await page.press('KeyP');
-    await page.click('#pausedSettings');
+    await openRecording(page, '#pausedSettings');
     await page.click('#recordPick button[data-v="on"]');
     await page.click('#closeSettings');
     await page.click('#resume');
@@ -40,11 +40,13 @@ test('recording is off unless the player switches it on (#242)', async (t) => {
   await t.test('switched off during a run, it keeps what was played and does not start again', async () => {
     await play(page, 1);
     await page.press('KeyP');
-    await page.click('#pausedSettings');
+    await openRecording(page, '#pausedSettings');
     await page.click('#recordPick button[data-v="off"]');
     assert.deepEqual([(await info(page)).live, (await info(page)).count], [false, 1]);
     assert.match(await status(page), /^1 recording, \d+ KB\.$/);
+    assert.equal(await note(page), '1 recording', 'off, with a recording left over (#267)');
     await page.click('#recordPick button[data-v="on"]');
+    assert.equal(await note(page), 'recording on · 1 recording', 'the line follows the switch');
     await page.click('#closeSettings');
     await page.click('#resume');
     await play(page, 0.5);
@@ -59,17 +61,19 @@ test('Settings: the recording controls (#242)', async (t) => {
   const disabled = () => page.eval(`[document.getElementById('exportRecordings').disabled, document.getElementById('deleteRecordings').disabled]`);
   assert.equal(await page.eval('window.wigglefeastDebug.settings().record'), false, 'a damaged value means off');
   assert.equal(await page.eval('window.wigglefeastDebug.settings().botCount'), 5, 'the other settings are kept');
-  await page.click('#openSettings');
+  await openRecording(page);
   await info(page);
   assert.equal(await page.eval(`document.querySelector('#recordPick button.on').dataset.v`), 'off');
   assert.equal(await status(page), 'No recordings yet.');
+  assert.equal(await note(page), '', 'only "Advanced" for someone who has never recorded (#267)');
   assert.deepEqual(await disabled(), [true, true]);
   await page.click('#recordPick button[data-v="on"]');
+  assert.equal(await note(page), 'recording on');
   await page.click('#closeSettings');
   await page.startRun();
   await play(page, 1);
   await quit(page);
-  await page.click('#openSettings');
+  await openRecording(page);
   await info(page);
   assert.deepEqual(await disabled(), [false, false]);
 
@@ -98,7 +102,7 @@ test('Settings: the recording controls (#242)', async (t) => {
     await startSafe(page);
     await play(page, 1.5);
     await page.press('KeyP');
-    await page.click('#pausedSettings');
+    await openRecording(page, '#pausedSettings');
     await page.click('#deleteRecordings');
     await page.waitFor('window.wigglefeastDebug.recording().count === 0', 'the recordings to be gone');
     await page.click('#closeSettings');
@@ -134,14 +138,15 @@ test('trouble with the storage never touches the run (#242)', async (t) => {
     assert.deepEqual([full.live, full.full, full.count], [false, true, 2]);
     await goesOn();
     await page.press('KeyP');
-    await page.click('#pausedSettings');
+    await openRecording(page, '#pausedSettings');
     assert.match(await status(page), /^2 recordings, .* Storage for recordings is full/);
+    assert.equal(await note(page), 'recording storage full');
     await page.click('#closeSettings');
     await page.click('#endRun');
     await startSafe(page);
     assert.equal((await info(page)).live, false, 'the next run is not recorded either');
     await quit(page);
-    await page.click('#openSettings');
+    await openRecording(page);
     await page.click('#deleteRecordings');
     await page.waitFor('window.wigglefeastDebug.recording().count === 0 && !window.wigglefeastDebug.recording().full', 'room again');
     await page.click('#closeSettings');
@@ -155,21 +160,22 @@ test('trouble with the storage never touches the run (#242)', async (t) => {
     assert.deepEqual([i.live, i.failed, i.count], [false, 'error', 0]);
     await goesOn();
     await quit(page);
-    await page.click('#openSettings');
+    await openRecording(page);
     await info(page);
     assert.equal(await status(page), 'No recordings yet. The last recording could not be saved.');
+    assert.equal(await note(page), 'last recording not saved');
     await page.click('#closeSettings');
     await page.eval('IDBObjectStore.prototype.add = window.__add');
     await startSafe(page);
     await play(page, 1.2);
     await quit(page);
-    await page.click('#openSettings');
+    await openRecording(page);
     await info(page);
     assert.match(await status(page), /^1 recording, \d+ KB\.$/, 'the next run is recorded again');
     await page.click('#closeSettings');
   });
   await t.test('the browser runs out of room, even for the first recording', async () => {
-    await page.click('#openSettings');
+    await openRecording(page);
     await page.click('#deleteRecordings');
     await page.waitFor('window.wigglefeastDebug.recording().count === 0', 'the recordings to be gone');
     await page.click('#closeSettings');
@@ -182,7 +188,7 @@ test('trouble with the storage never touches the run (#242)', async (t) => {
     assert.deepEqual([i.live, i.failed, i.full, i.count], [false, 'room', false, 0]);
     await goesOn();
     await quit(page);
-    await page.click('#openSettings');
+    await openRecording(page);
     await info(page);
     assert.match(await status(page), /could not be saved: the browser has no space left/);
     await page.click('#closeSettings');
@@ -195,7 +201,7 @@ test('trouble with the storage never touches the run (#242)', async (t) => {
   });
   await t.test('a run is saved while an export is still being prepared', async () => {
     await page.eval('window.__blob = Response.prototype.blob; Response.prototype.blob = () => new Promise((r) => { window.__release = r; })');
-    await page.click('#openSettings');
+    await openRecording(page);
     await page.click('#exportRecordings');
     await page.waitFor('!!window.__release', 'the export to reach the compression');
     await page.click('#closeSettings');
@@ -210,8 +216,9 @@ test('trouble with the storage never touches the run (#242)', async (t) => {
   await t.test('no storage at all', async () => {
     await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(window, 'indexedDB', { value: undefined })` });
     await page.reload();
-    await page.click('#openSettings');
+    await openRecording(page);
     await page.waitFor(`document.getElementById('recordStatus').textContent === 'Recording is not available in this browser.'`, 'the message');
+    assert.equal(await note(page), 'recording not available');
     await page.click('#closeSettings');
     await startSafe(page);
     await goesOn();

@@ -8,12 +8,12 @@ const path = require('node:path');
 const { serve } = require('../helpers/server');
 const { checkFile, engines } = require('../../tools/neural/replay.js');
 const { readUpdate, viewOf, BYTES } = globalThis.WormRecorder;
-const { sleep, info, shows, open, calm, startSafe, shortPieces, play, mouse, quit, intoTheWall, exportTo, tempDir } = require('../helpers/recording');
+const { sleep, info, openRecording, shows, open, calm, startSafe, shortPieces, play, mouse, quit, intoTheWall, exportTo, tempDir } = require('../helpers/recording');
 
 test('runs played in Chrome replay exactly in Node (#242)', async (t) => {
   const page = await open(false), dir = tempDir(t);
   t.after(() => page.close());
-  await page.click('#openSettings');
+  await openRecording(page);
   await page.click('#recordPick button[data-v="on"]');
   await page.click('#closeSettings');
   await shortPieces(page);
@@ -55,7 +55,7 @@ test('runs played in Chrome replay exactly in Node (#242)', async (t) => {
   await t.test('the export replays at every checkpoint', async () => {
     await page.waitFor(`!document.getElementById('death').classList.contains('hidden')`, 'the result screen');
     await page.click('#toMenu');
-    await page.click('#openSettings');
+    await openRecording(page);
     const { file, recs } = await exportTo(page, dir);
     const lines = [];
     assert.equal(checkFile(file, engines(), (l) => lines.push(l)), 0, lines.join('\n'));
@@ -96,7 +96,7 @@ test('a run among network bots replays exactly in Node (#260)', async (t) => {
   await page.startRun('Robin Q');
   await play(page, 2.2); // a new worm is protected for 2.5 s
   await quit(page);
-  await page.click('#openSettings');
+  await openRecording(page);
   const { file, recs } = await exportTo(page, dir), lines = [];
   assert.ok(recs[0].world.worms.filter((w) => w.ai && w.ai.mimic).length >= 4, 'network bots took part');
   assert.equal(recs[0].engine, await page.eval('window.WormEngine.engineId()'));
@@ -117,7 +117,7 @@ test('a recording knows how the player saw and steered (#242)', async (t) => {
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 700, deviceScaleFactor: 1, mobile: false });
   await play(page, 0.6);
   await quit(page);
-  await page.click('#openSettings');
+  await openRecording(page);
   await info(page);
   const [rec] = (await exportTo(page, dir)).recs, view = viewOf(rec.data);
   const all = Array.from({ length: rec.data.length / BYTES }, (_, i) => readUpdate(view, i));
@@ -149,7 +149,7 @@ test('a run handed to another window goes on there as the next part (#242)', asy
   await b.click('#resume');
   await play(b, 0.6);
   await quit(b);
-  await b.click('#openSettings');
+  await openRecording(b);
   await b.waitFor(`document.getElementById('recordStatus').textContent.startsWith('2 recordings')`, 'both parts');
   const { file, recs } = await exportTo(b, dir);
   assert.equal(checkFile(file, engines(), () => {}), 0);
@@ -164,7 +164,7 @@ test('steering by finger is recorded as touch, also after the finger lifts (#242
   const touch = (type, points) => page.send('Input.dispatchTouchEvent', { type, touchPoints: points });
   await play(page, 0.3);
   await quit(page);
-  await page.click('#openSettings');
+  await openRecording(page);
   await info(page);
   await page.click('#deleteRecordings');
   await page.waitFor('window.wigglefeastDebug.recording().count === 0', 'a clean start');
@@ -181,7 +181,7 @@ test('steering by finger is recorded as touch, also after the finger lifts (#242
   await touch('touchEnd', []);
   await play(page, 0.6);
   await quit(page);
-  await page.click('#openSettings');
+  await openRecording(page);
   await info(page);
   const [rec] = (await exportTo(page, dir)).recs, view = viewOf(rec.data);
   const how = Array.from({ length: rec.data.length / BYTES }, (_, i) => readUpdate(view, i).steering);
@@ -221,7 +221,7 @@ test('a recording never goes on in another world (#242)', async (t) => {
   await play(page, 0.6);
   assert.equal((await info(page)).live, false);
   await quit(page);
-  await page.click('#openSettings');
+  await openRecording(page);
   await info(page);
   const { file, recs } = await exportTo(page, dir);
   assert.deepEqual(recs.map((r) => r.end), ['stopped']);

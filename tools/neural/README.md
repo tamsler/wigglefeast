@@ -14,9 +14,9 @@ This guide covers all five. New to neural networks? [How a neural network plays 
 
 ## 1. Record your games
 
-1. Open **Settings** in the game and set **Record my games** to **On**.
+1. Open **Settings** in the game, press **Advanced** at the bottom and set **Record my games** to **On**.
 2. Play. Recording starts with your next run and stays on until you switch it off.
-3. Now and then, open **Settings** and press **Export recordings**. You get a file such as `wigglefeast-recordings-2026-12-30.json.gz`.
+3. Now and then, open **Settings** and **Advanced** again and press **Export recordings**. You get a file such as `wigglefeast-recordings-2026-12-30.json.gz`.
 4. Put it in a folder named `recordings/` at the top of this repository. Git ignores that folder.
 
 Good to know:

@@ -188,6 +188,14 @@ for (const [width, height, mobile] of [[1280, 713, false], [360, 640, true], [64
     await page.frames(3);
     await page.click('#openSettings');
     await page.frames(3);
+    const line = await page.eval(`document.querySelector('#advanced summary').getBoundingClientRect().height`);
+    assert.ok(line >= 40, `the Advanced line is ${line}px high`);
+    await page.eval(`document.querySelector('#settingsScreen .panel').scrollTop = 1e6`); // down to the line, as a player gets there
+    await page.click('#advanced summary');
+    await page.frames(3);
+    const seen = await page.eval(`(() => { const r = document.querySelector('#advanced').getBoundingClientRect(), p = document.querySelector('#settingsScreen .panel').getBoundingClientRect(); return [r.top - p.top, p.bottom - r.bottom]; })()`);
+    assert.ok(Math.min(...seen) >= 0, `all of it is in view once it opens (#267): ${seen}`);
+    await page.eval(`document.querySelector('#settingsScreen .panel').scrollTop = 0`);
     const m = await page.eval(`(() => {
       const panel = document.querySelector('#settingsScreen .panel'), p = panel.getBoundingClientRect();
       const controls = [...panel.querySelectorAll('button, input[type=range]')];
