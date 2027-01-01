@@ -32,8 +32,15 @@ A network bot SHALL avoid headings from which it couldn't turn round a moment la
 
 ## ADDED Requirements
 
+### Requirement: Which network bots attack
+Every network bot on hard SHALL attack. On normal, those that know a tactic which watches nearby heads SHALL, which is about 60% of them. They attack by going for a worm and by circling a small one.
+
+#### Scenario: Gentler on normal
+- **WHEN** a network bot on normal knows no tactic that watches nearby heads
+- **THEN** it only follows the network
+
 ### Requirement: Going for a worm
-A network bot SHALL pick a worm nearby, preferring close ones ahead of it, and keep trying to cut it off for a few seconds, then leave it for about two seconds before it picks again. It SHALL NOT pick shielded worms, worms far too small to be worth it or worms many times its own mass. It SHALL pick the player by the same rule as any other worm. It SHALL stop when the worm dies or gets far away.
+A network bot that attacks SHALL pick a worm nearby, preferring close ones ahead of it, and keep trying to cut it off for a few seconds, then leave it for about two seconds before it picks again. It SHALL NOT pick shielded worms, worms far too small to be worth it or worms many times its own mass. It SHALL pick the player by the same rule as any other worm. It SHALL stop when the worm dies or gets far away.
 
 #### Scenario: Stays on it
 - **WHEN** a worm of similar mass passes near a network bot, and the network alone would turn away
@@ -48,7 +55,7 @@ A network bot SHALL pick a worm nearby, preferring close ones ahead of it, and k
 - **THEN** it evades instead
 
 ### Requirement: Circling a small worm
-A network bot whose body is long enough SHALL circle a nearby worm of at most half its mass and tighten the circle, for a few seconds at most. It SHALL NOT start while another worm near its own mass or bigger is close.
+A network bot that attacks and whose body is long enough SHALL circle a nearby worm of at most half its mass and tighten the circle, for a few seconds at most. It SHALL NOT start while another worm near its own mass or bigger is close.
 
 #### Scenario: A small worm close by
 - **WHEN** a long network bot comes close to a worm of a tenth of its mass, with no other worm near

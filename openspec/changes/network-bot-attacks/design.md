@@ -35,15 +35,19 @@ These bot columns are six worlds that weren't used to choose the rules. The owne
 
 **5. Always careful while attacking.** The turn-round check runs in every second of an attack, not only in careful ones.
 
-**6. Own state, not saved.** The target, its end and the rest time are not saved, like other tactic state: after loading a bot picks again. `ai.prey` stays empty, because ordinary bots flank a worm that another bot has as its prey and would start to react to network bots. No random number is drawn.
+**6. Gentler on Normal.** The attack uses the nearby heads that the defensive tactics gather. On Normal about 40% of the network bots know none of those tactics, so they see no heads and don't attack. The trials ran that way, and it keeps a step between the levels.
+
+**7. Own state, not saved.** The target, its end and the rest time are not saved, like other tactic state: after loading a bot picks again. `ai.prey` stays empty, because ordinary bots flank a worm that another bot has as its prey and would start to react to network bots. No random number is drawn.
 
 ## Risks / Trade-offs
 
 - **The attacks feel like rules, not like the owner.** Numbers matched before while the owner still missed something. → The owner plays a local build with a switch for each of the three changes before the numbers are final. A change that doesn't feel right is dropped.
 - **The player dies to them more often.** Trials can't show this. → Part of the same playtest, on Normal and Hard.
 - **Shorter attacks.** The trials used 4 s and, for circles, 6 s, divided by the pace: 3.2 s and 4.8 s on Hard.
-- **150 bots.** About 6% more time per step in a short trial (two worlds), and network bots died somewhat sooner there, 128 s against 189 s, from few deaths. → Measure both again with more worlds before the release.
+- **150 bots.** Measured with the built engine in six worlds of one minute each: 7.8 ms per step instead of 7.5 (about 5% more), network bots live 158 s instead of 150, ordinary bots 22.5 instead of 23.1. The sooner deaths in a first trial with two worlds were chance.
 - **Balance numbers move.** → `tools/balance.js` on all levels; Easy must stay identical to the release before.
+
+**Built engine, eight more unused worlds on Hard:** network bots live 153 s (142 before), ordinary bots 19.3 s (20.5), boosting 63 / 69 / 65%, cuts per minute 6.5 / 3.5 / 1.7, circling 0.46 / 0.38 / 0.26.
 
 ## Migration Plan
 

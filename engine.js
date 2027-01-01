@@ -86,6 +86,10 @@
     // from which they boost.
     MIMIC_SHARE: { easy: 0, normal: 0.2, hard: 0.2 }, MIMIC_CARE: { easy: 0, normal: 0.4, hard: 0.6 }, MIMIC_ROOM: 0.3,
     MIMIC_WEIGHT: 1.5, MIMIC_BOOST: 0.5,
+    // Their attacks (#264), in seconds at the speed of easy; faster levels divide them by their pace. How long
+    // they go for one worm and rest after it, how long they circle a small one and rest after that, and how long
+    // the path of a boost has to be clear.
+    MIMIC_CHASE: 4, MIMIC_REST: 2, MIMIC_CIRCLE: 6, MIMIC_CIRCLE_REST: 5, MIMIC_CLEAR: 0.8,
     BASE_SPEED: 230, // units per second on easy; a level's pace multiplies it (#265)
     BOOST_MULT: 2.1,
     BOOST_COST_BASE: 1.5, // boosting costs BASE + SHARE of mass per second, at most MAX; 60% of it drops as food (#125, #204)
@@ -857,12 +861,85 @@
     t.mode = 'mimic';
     t.edgeTurns = true;
     gatherHeads(t);
+    const attacking = mimicAttack(t);
     noticeCoil(t);
     evadeCutters(t);
     w.ai.mode = t.mode;
     planGhosts(t);
-    if (!t.circled && isCareful(w, g)) t.room = (a, boosted) => roomAhead(t, a, boosted);
+    if (!t.circled && (attacking || isCareful(w, g))) t.room = (a, boosted) => roomAhead(t, a, boosted);
     steer(t);
+  }
+
+  // Attacks (#264). The network sees one moment at a time, so it can't stay on a worm or circle one: rules do
+  // that for it, for a few seconds at a time. The defensive tactics come later and override an attack.
+  // ai.attack: { o, circle, until }; ai.chaseAt and ai.circleAt: not again before then. Not saved, and kept
+  // apart from ai.prey, which other bots read to flank. Only worms in t.heads are seen, so on normal the
+  // bots without a tactic that watches heads don't attack. Returns whether it attacks.
+  function mimicAttack(t) {
+    const { w, g, ai, hx, hy, r } = t;
+    const away = (o) => Exact.hypot(o.sx[0] - hx, o.sy[0] - hy);
+    const ring = (o) => Math.max(120, 4 * o.r + 2 * r); // where a circle starts
+    const was = ai.attack;
+    if (was && (was.o.dead || was.o.shield > 0 || g.time > was.until || away(was.o) > (was.circle ? 2.5 * ring(was.o) : 800 + 6 * r))) {
+      if (was.circle) { ai.circleAt = g.time + CFG.MIMIC_CIRCLE_REST / w.pace; ai.coilDir = 0; } else ai.chaseAt = g.time + CFG.MIMIC_REST / w.pace;
+      ai.attack = null;
+    }
+    if (!(ai.attack && ai.attack.circle)) {
+      const small = pickToCircle(t, ring);
+      if (small) { ai.attack = { o: small, circle: true, until: g.time + CFG.MIMIC_CIRCLE / w.pace }; ai.coilDir = 0; }
+    }
+    if (!ai.attack) {
+      const o = pickToChase(t);
+      if (o) ai.attack = { o, circle: false, until: g.time + CFG.MIMIC_CHASE / w.pace };
+    }
+    if (!ai.attack) return false;
+    const { o, circle } = ai.attack;
+    if (circle) { coilPrey(t, o, o.sx[0] - hx, o.sy[0] - hy, ring(o)); return true; }
+    const p = cutPoint(w, o, true);
+    t.goal = Exact.atan2(p.y - hy, p.x - hx);
+    t.mode = 'chase';
+    if (away(o) > 200 + 2 * (r + o.r) || cutsAhead(w, o, t.goal)) t.boost = true;
+    return true;
+  }
+
+  // A worm of at most half w's mass, close enough to circle, with no rival of about w's mass or more near.
+  function pickToCircle(t, ring) {
+    const { w, g, ai, heads } = t, len = lengthFor(w.mass);
+    if (w.mass <= 150 || g.time < (ai.circleAt || 0)) return null;
+    for (const { o, d } of heads) {
+      const R0 = ring(o);
+      if (o.mass > w.mass * 0.5 || d > Math.max(350, 1.6 * R0) || len < TAU * R0 * 1.3) continue;
+      if (!heads.some((h) => h.o !== o && h.o.mass > w.mass * 0.7 && h.d < 500)) return o;
+    }
+    return null;
+  }
+
+  // The worm to cut off: a close one, ahead rather than behind, neither tiny nor far too big.
+  function pickToChase(t) {
+    const { w, g, ai, hx, hy, heads } = t;
+    if (w.mass <= 100 || g.time < (ai.chaseAt || 0)) return null;
+    let best = null, bestS = 0;
+    for (const { o, d } of heads) {
+      if (o.mass < w.mass * 0.01 || o.mass > w.mass * 4) continue;
+      const ahead = Math.abs(angleDiff(w.angle, Exact.atan2(o.sy[0] - hy, o.sx[0] - hx))) < 1.6;
+      const s = (ahead ? 1 : 0.4) / (d + 200);
+      if (s > bestS) { bestS = s; best = o; }
+    }
+    return best;
+  }
+
+  // Would w, boosting toward heading a, lay its body across o's coming way without meeting o's head?
+  function cutsAhead(w, o, a) {
+    const p = reachPath(w, a, true), rr = (w.r + o.r) * 0.78;
+    for (let i = 1; i <= 12; i++) {
+      const u = (i * 0.1) / w.pace, q = reachAt(p, p.v * u), h = predictHead(o, u);
+      if (Exact.hypot(q.x - h.x, q.y - h.y) < rr * 1.25) return false;
+      for (let j = 1; j <= 6; j++) {
+        const z = predictHead(o, u + (j * 0.15) / w.pace);
+        if (Exact.hypot(q.x - z.x, q.y - z.y) < rr * 0.8) return true;
+      }
+    }
+    return false;
   }
 
   // Always careful, network bots would be next to impossible to trap, so each is careful only in some of
@@ -1472,9 +1549,11 @@
     // Headings themselves are still judged along straight lines: judging them along reachable paths
     // made hard (then Expert) bots very hard to kill and trapped bots worse at surviving a coil (measured, #149).
     // Circled bots (#94) and cuts from a shadow (#150) check it on any level.
-    const reach = !!(sharp && sharp.reach > 0) || !!t.circled || !!w.ai.fromShadow;
+    // Network bots check it on any level too, but not as far: that refused most of the boosts they asked for (#264).
+    const net = byNetwork(w);
+    const reach = !!(sharp && sharp.reach > 0) || !!t.circled || !!w.ai.fromShadow || net;
     if (w.wantBoost && reach) {
-      const p = reachPath(w, bestA, true), far = L * 1.6;
+      const p = reachPath(w, bestA, true), far = net && !t.circled ? (p.v * CFG.MIMIC_CLEAR) / w.pace + 2 * w.r : L * 1.6;
       for (let d = step; ; d += step) {
         const dd = Math.min(d, far), q = reachAt(p, dd);
         if (blocked(q.x, q.y, dd, p.v)) { w.wantBoost = false; break; }

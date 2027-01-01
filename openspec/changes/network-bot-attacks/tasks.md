@@ -2,22 +2,22 @@
 
 ## 1. Engine
 
-- [ ] 1.1 Add the numbers to `CFG` (`MIMIC_...`): attack time, rest, boost look-ahead, mass limits
-- [ ] 1.2 Shorten the boost check for network bots in `steer`; circled bots keep the long one
-- [ ] 1.3 Add the attack step to `mimicThink`: go for a worm
-- [ ] 1.4 Add circling to it with `coilPrey`, with its own rest time
-- [ ] 1.5 Keep the turn-round check on during an attack
+- [x] 1.1 Add the numbers to `CFG` (`MIMIC_...`): attack time, rest, boost look-ahead, mass limits
+- [x] 1.2 Shorten the boost check for network bots in `steer`; circled bots keep the long one
+- [x] 1.3 Add the attack step to `mimicThink`: go for a worm
+- [x] 1.4 Add circling to it with `coilPrey`, with its own rest time
+- [x] 1.5 Keep the turn-round check on during an attack
 
 ## 2. Tests
 
-- [ ] 2.1 `tests/mind.test.js`: one test per scenario in the specs; each must fail without its rule
+- [x] 2.1 `tests/mind.test.js`: one test per scenario in the specs; each must fail without its rule
 - [ ] 2.2 Easy worlds play out identically to the release before; worlds on Normal and Hard replay exactly, also in Chrome
 - [ ] 2.3 Saving and loading in the middle of an attack works
 
 ## 3. Measure
 
-- [ ] 3.1 Repeat the table in design.md with the real engine, on worlds not used so far; stop and report if network bots live more than 15% or ordinary bots more than 10% shorter than today
-- [ ] 3.2 150 bots on Hard: time per step and survival, with more worlds than in the trial
+- [x] 3.1 Repeat the table in design.md with the real engine, on worlds not used so far; stop and report if network bots live more than 15% or ordinary bots more than 10% shorter than today
+- [x] 3.2 150 bots on Hard: time per step and survival, with more worlds than in the trial
 - [ ] 3.3 `tools/balance.js` on all levels
 
 ## 4. Playtest
