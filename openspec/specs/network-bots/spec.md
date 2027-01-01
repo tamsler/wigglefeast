@@ -41,14 +41,14 @@ A network bot SHALL plan 10 times a second. Its heading and whether it boosts SH
 - **THEN** its name doesn't turn red-orange, and it doesn't start hunting the player
 
 ### Requirement: Safety comes before the network
-A network bot SHALL reject headings that lead into other worms' bodies or the edge, whatever the network answers. Of its difficulty's tactics it SHALL use only the defensive ones, in the same shares as other bots: anticipating heads, reading other worms, evading cutters and escaping coils. When it evades or escapes, that SHALL replace the network's heading.
+A network bot SHALL reject headings that lead into other worms' bodies or the edge, whatever the network answers. Of its difficulty's tactics it SHALL use only the defensive ones, in the same shares as other bots: anticipating heads, reading other worms, evading cutters and escaping coils. Like other bots that know how to go head-on, it SHALL NOT evade a clearly smaller worm, because it would win that collision. When it evades or escapes, that SHALL replace the network's heading.
 
 #### Scenario: A body in the way
 - **WHEN** the network answers with a heading that another worm's body blocks, and another heading is clear
 - **THEN** the bot takes a clear heading
 
 #### Scenario: Cut off on hard
-- **WHEN** a worm lines up to cut off a network bot on hard
+- **WHEN** a worm that isn't clearly smaller lines up to cut off a network bot on hard
 - **THEN** the bot evades it, whatever the network answers
 
 #### Scenario: Turning back at the edge

@@ -15,6 +15,8 @@ test('the tiny network learns the rule from examples', () => {
 test('what the README says to try goes as it says', () => {
   const right = (options) => [1, 2, 3, 4, 5].map((seed) => run({ ...options, seed }).right);
   assert.ok(right({ hidden: 1 }).every((v) => v < 0.55), 'one neuron is not enough');
+  const lone = run({ hidden: 1, seed: 6 }).right;
+  assert.ok(lone > 0.7 && lone < 0.8, 'one neuron that stays alive');
   assert.ok(right({ count: 20 }).every((v) => v > 0.55 && v < 0.91), 'too few examples');
   assert.ok(right({ hidden: 32 }).every((v) => v > 0.94), 'more neurons hardly help');
   const { net, right: broken } = run({ rate: 2 });

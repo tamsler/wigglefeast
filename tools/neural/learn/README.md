@@ -280,7 +280,7 @@ node tools/neural/learn/tiny-network.js hidden=1
 
 | Try | What happens |
 |---|---|
-| `hidden=1` | About 50% right: no better than always answering "straight", which is all it does. One neuron is too few for this rule |
+| `hidden=1` | About 50% right, because it always answers "straight". The only neuron has gone silent, as explained for `rate=2` below. Add `seed=6` and it survives, but still gets only 75%: one neuron is too few for this rule |
 | `count=20` | About 80% right. Too few examples to find the whole pattern |
 | `rate=2` | 50% right, and the loss hardly changes. The first steps are so large that the sum in every hidden neuron ends up below 0. They all pass on 0, nothing flows back through them, and they never learn again. These are called **dead neurons** |
 | `hidden=32` | Hardly better than 8. Bigger isn't always better |
