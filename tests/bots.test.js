@@ -333,7 +333,7 @@ test('readers remember kills they saw, and a grudge for a kill right next to the
 test("a bot's memory stays small (#83)", () => {
   const { game, worms: [reader] } = scene('hard', [{ name: 'Reader', mass: 400, x: 0, y: 0, angle: 0, ai: {} }], 30);
   for (let i = 0; i < 25; i++) {
-    const [k, v] = ['K', 'V'].map((n, j) => new Worm({ name: n + i, skin: SKINS[0], mass: 100, x: 200 + j * 60, y: 100, angle: 0, worldR: game.R }));
+    const [k, v] = ['K', 'V'].map((n, j) => new Worm({ name: n + i, skin: SKINS[0], mass: 100, x: 200 + j * 60, y: 100, angle: 0, worldR: game.R, pace: game.pace }));
     game.worms.push(k, v);
     game.time += 0.1;
     game.kill(v, k);
@@ -389,7 +389,7 @@ test('one real kill keeps a reader wary for about half a minute (#83)', () => {
   // old >= 1 threshold before the next think).
   const after = (seconds) => pickPrey({ mass: 300 }, { mass: 300 }, (s) => {
     const near = s.worms.find((w) => w.name === 'Near');
-    const victim = new Worm({ name: 'Victim', skin: SKINS[0], mass: 100, x: 300, y: 60, angle: 0, worldR: s.game.R });
+    const victim = new Worm({ name: 'Victim', skin: SKINS[0], mass: 100, x: 300, y: 60, angle: 0, worldR: s.game.R, pace: s.game.pace });
     s.game.worms.push(victim);
     s.game.kill(victim, near);
     s.game.time += seconds;
@@ -410,7 +410,7 @@ test('one real cut-off is enough to retaliate, for about 20 seconds (#83)', () =
     botThink(bot, s.game);
     assert.equal(bot.ai.mode, 'evade');
     // Afterwards: a neutral worm nearer than the cutter.
-    const neutral = new Worm({ name: 'Neutral', skin: SKINS[0], mass: 100, x: -120, y: 0, angle: Math.PI, worldR: s.game.R });
+    const neutral = new Worm({ name: 'Neutral', skin: SKINS[0], mass: 100, x: -120, y: 0, angle: Math.PI, worldR: s.game.R, pace: s.game.pace });
     s.game.worms.push(neutral);
     for (const w of [bot, cutter]) { w.sx.fill(w.sx[0]); w.sy.fill(w.sy[0]); }
     cutter.sx[0] = cutter.sx[0] + 100; cutter.angle = Math.PI / 2; // now heading away, just a candidate
@@ -519,7 +519,7 @@ test('sharp bots re-plan more often than bots of the same skill without sharpnes
 });
 
 test('sharp bots see a thin body that slips between a plain bot\'s look-ahead points (#110)', () => {
-  const r = radiusFor(100), plainL = 320 + 3 * r, sharpL = 320 * DIFFICULTY.hard.sharp.look + 3 * r;
+  const r = radiusFor(100), far = 320 * DIFFICULTY.hard.pace, plainL = far + 3 * r, sharpL = far * DIFFICULTY.hard.sharp.look + 3 * r;
   // A thin worm's body across the path at x, ahead of the bot heading for food along +x.
   const run = (level, x, sharp = {}) => withSharp(sharp, () => withTactics(level, ONLY(null), () => {
     const { game, worms: [bot] } = scene(level, withFood([
@@ -555,25 +555,31 @@ test('sharp bots notice a cutter from farther than a plain bot of the same skill
 });
 
 test('hard bots steer clear of two cutters at once (#110)', () => {
-  const { game, worms: [bot, a, b] } = scene('hard', withFood([
-    { name: 'Bot', mass: 100, x: 0, y: 0, angle: 0, ai: {} },
-    { name: 'A', mass: 100, x: 200, y: 150, angle: Math.atan2(-150, 40) },
-    { name: 'B', mass: 100, x: -250, y: -150, angle: Math.PI / 3 },
-  ], [{ x: 400, y: 0 }]));
-  // Does heading `h` from the bot's head meet worm o's coming head within a second?
-  const meets = (o, h) => {
-    for (let k = 1; k <= 30; k++) {
-      const t = k / 30, x = Math.cos(h) * bot.speed * t, y = Math.sin(h) * bot.speed * t;
-      for (let j = 1; j <= 20; j++) { const p = predictHead(o, j / 20); if (Math.hypot(x - p.x, y - p.y) < bot.r + o.r) return true; }
-    }
-    return false;
-  };
-  // Turning away from A's line alone would run into B.
-  const away = a.angle + (sideOf(a, 0, 0) >= 0 ? 1 : -1) * Math.PI / 2;
-  assert.ok(meets(b, away), 'scene: escaping A alone meets B');
-  botThink(bot, game);
-  assert.equal(bot.ai.mode, 'evade');
-  assert.ok(!meets(a, bot.targetAngle) && !meets(b, bot.targetAngle), `heading ${bot.targetAngle.toFixed(2)} clears both`);
+  // Two heads close in from ahead, one from each side. Without `escape` the bot meets one of them.
+  const run = (sharp = {}) => withSharp(sharp, () => {
+    const { game, worms: [bot, a, b] } = scene('hard', withFood([
+      { name: 'Bot', mass: 100, x: 0, y: 0, angle: 0, ai: {} },
+      { name: 'A', mass: 100, x: 200, y: 80, angle: -2.53 },
+      { name: 'B', mass: 100, x: 140, y: -50, angle: 2.52 },
+    ], [{ x: 400, y: 0 }]));
+    // Does heading `h` from the bot's head meet worm o's coming head within a second?
+    const meets = (o, h) => {
+      for (let k = 1; k <= 30; k++) {
+        const t = k / 30, x = Math.cos(h) * bot.speed * t, y = Math.sin(h) * bot.speed * t;
+        for (let j = 1; j <= 20; j++) { const p = predictHead(o, j / 20); if (Math.hypot(x - p.x, y - p.y) < bot.r + o.r) return true; }
+      }
+      return false;
+    };
+    // Turning away from A's line alone would run into B.
+    const away = a.angle + (sideOf(a, 0, 0) >= 0 ? 1 : -1) * Math.PI / 2;
+    assert.ok(meets(b, away), 'scene: escaping A alone meets B');
+    botThink(bot, game);
+    assert.equal(bot.ai.mode, 'evade');
+    return { clear: !meets(a, bot.targetAngle) && !meets(b, bot.targetAngle), heading: bot.targetAngle.toFixed(2) };
+  });
+  const sharp = run(), plain = run({ escape: 0 });
+  assert.ok(sharp.clear, `heading ${sharp.heading} clears both`);
+  assert.ok(!plain.clear, `it is the wider escape: without it, heading ${plain.heading} meets one`);
 });
 
 test('sharpness comes only from a level\'s own settings (#110)', () => {
@@ -617,7 +623,7 @@ test('a sharp bot boxed in by a loop of body takes the way out, not a heading it
     { name: 'Bot', mass: 100, x: 0, y: 0, angle: 0, ai: {} },
     { name: 'Loop', mass: 1000, x: 0, y: 3000, angle: 0 },
   ], [{ x: 1000, y: 0 }])));
-  const L = 320 * DIFFICULTY.hard.sharp.look + 3 * bot.r, R = 0.485 * L;
+  const L = 320 * game.pace * DIFFICULTY.hard.sharp.look + 3 * bot.r, R = 0.485 * L;
   loop.sx = []; loop.sy = [];
   for (let k = 0; k < 320; k++) {
     const a = (2 * Math.PI * k) / 320;
@@ -655,7 +661,7 @@ test('a third bot holding a grudge leaves a ganged-up worm alone, even as the ne
     ganged('Near')(s);
     const near = s.worms.find((w) => w.name === 'Near');
     s.worms.push(...[-1, 1].map((side) => {
-      const wall = new Worm({ name: 'Wall', skin: SKINS[0], mass: 2000, x: 250 + side * 60, y: 200, angle: -Math.PI / 2, worldR: s.game.R });
+      const wall = new Worm({ name: 'Wall', skin: SKINS[0], mass: 2000, x: 250 + side * 60, y: 200, angle: -Math.PI / 2, worldR: s.game.R, pace: s.game.pace });
       for (let i = 0; i < wall.sx.length; i++) { wall.sx[i] = near.sx[0] + side * 60; wall.sy[i] = near.sy[0] + 200 - i * 8; }
       wall.updateBounds();
       return wall;
@@ -822,15 +828,15 @@ test('a reachable path is where the worm actually goes when it steers for that h
   for (const deg of [0, 45, 90, 170, -45, -90, -170]) {
     for (const boosted of [false, true]) {
       for (const turn of [0, 10]) {
-        const w = new Worm({ name: 'W', skin: SKINS[0], mass: 120, x: 0, y: 0, angle: 0.3, worldR: game.R, pw: { turn } });
+        const w = new Worm({ name: 'W', skin: SKINS[0], mass: 120, x: 0, y: 0, angle: 0.3, worldR: game.R, pace: game.pace, pw: { turn } });
         const a = 0.3 + (deg * Math.PI) / 180, p = reachPath(w, a, boosted);
         w.targetAngle = a; w.wantBoost = boosted; w.boosting = boosted;
         for (let i = 1; i <= 60; i++) {
           w.update(1 / 60, game);
           if (i !== 30 && i !== 60) continue;
           const q = reachAt(p, (p.v * i) / 60), off = Math.hypot(q.x - w.sx[0], q.y - w.sy[0]);
-          // The game turns in 1/60 s steps, a little ahead of the smooth arc: a few units at most.
-          assert.ok(off < 10, `${deg}°, boost ${boosted}, turn ${turn}, ${i / 60} s: ${off.toFixed(1)} off`);
+          // The game turns in 1/60 s steps, a little ahead of the smooth arc: about a step's travel at most.
+          assert.ok(off < 10 * game.pace, `${deg}°, boost ${boosted}, turn ${turn}, ${i / 60} s: ${off.toFixed(1)} off`);
         }
       }
     }
@@ -849,7 +855,7 @@ test('a hard bot does not boost when only its wider boosting turn meets a body (
       { name: 'Body', mass: 2000, x: ca * 800 + nx * 170, y: sa * 800 + ny * 170, angle: a },
     ], [{ x: ca * 250, y: sa * 250 }]));
     game.rng = () => 0;
-    const L = 320 * DIFFICULTY.hard.sharp.look + 3 * bot.r, rad = bot.r + 10;
+    const L = 320 * game.pace * DIFFICULTY.hard.sharp.look + 3 * bot.r, rad = bot.r + 10;
     botThink(bot, game);
     // How close the bot's path along its chosen heading comes to the body, out to `far`.
     const gap = (boosted, far) => {
@@ -1051,4 +1057,29 @@ test('bots spawned in a later Survival level are sharper and more aggressive, wi
   const traits = new Set(g.worms.filter((w) => w.ai).map((w) => w.ai.skill + ':' + w.ai.aggro));
   const survivors = before.filter(([s, a]) => traits.has(s + ':' + a)).length;
   assert.ok(survivors >= 25, `bots from before keep their skill and aggression (${survivors} of 30 still alive and unchanged)`);
+});
+
+test('bots get as much warning of a body ahead when worms are faster (#265)', () => {
+  // The farthest body across its way that the bot turns for, as seconds at its speed.
+  const warning = (pace) => {
+    const saved = DIFFICULTY.hard.pace;
+    DIFFICULTY.hard.pace = pace;
+    try {
+      return withTactics('hard', ONLY(null), () => {
+        for (let x = 900; x > 100; x -= 2) {
+          const { game, worms: [bot, body] } = scene('hard', [
+            { name: 'Bot', mass: 100, x: 0, y: 0, angle: 0, ai: { wx: 2000, wy: 0 } },
+            { name: 'Body', mass: 3000, x, y: 600, angle: Math.PI / 2 },
+          ]);
+          game.rng = () => 0.5; // it never picks another place to go
+          botThink(bot, game);
+          if (Math.abs(bot.targetAngle) > 0.05) return (x - bot.r - body.r) / bot.speed;
+        }
+        return 0;
+      });
+    } finally { DIFFICULTY.hard.pace = saved; }
+  };
+  const slow = warning(1), fast = warning(1.25);
+  assert.ok(slow > 1, `it sees the body coming (${slow.toFixed(2)} s)`);
+  assert.ok(Math.abs(fast / slow - 1) < 0.07, `${slow.toFixed(2)} s, and ${fast.toFixed(2)} s when 25% faster`);
 });

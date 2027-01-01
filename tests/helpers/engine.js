@@ -38,7 +38,7 @@ function scene(difficulty, worms, botCount = 5) {
   game.food = []; game.powerups = []; game.worms = []; game.respawnQueue = [];
   const out = worms.map((o) => {
     const ai = o.ai ? { skill: 1, aggro: 0, interval: 0.1, wx: o.x, wy: o.y, prey: null, huntUntil: 0, ...o.ai } : null;
-    const w = new Worm({ name: o.name || 'W', skin: SKINS[0], mass: o.mass, x: o.x, y: o.y, angle: o.angle, worldR: game.R, ai });
+    const w = new Worm({ name: o.name || 'W', skin: SKINS[0], mass: o.mass, x: o.x, y: o.y, angle: o.angle, worldR: game.R, pace: game.pace, ai });
     const sp = w.r * 0.42;
     for (let i = 0; i < w.sx.length; i++) { w.sx[i] = o.x - Math.cos(o.angle) * sp * i; w.sy[i] = o.y - Math.sin(o.angle) * sp * i; }
     w.updateBounds();

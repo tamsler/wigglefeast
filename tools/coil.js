@@ -94,7 +94,7 @@ function coilScene({ seed = 1, coiler = 'bot', prey: level = 'hard', preyMass = 
   // Random ids, so the tactics drawn from them vary between encounters as they do in play.
   const id = () => 1 + Math.floor(rng() * 1e8);
   const pa = rand(-Math.PI, Math.PI);
-  const p = new Worm({ id: id(), rng, name: 'Prey', skin: SKINS[0], mass: preyMass, x: 0, y: 0, angle: pa, worldR: g.R, ai: ai({}) });
+  const p = new Worm({ id: id(), rng, name: 'Prey', skin: SKINS[0], mass: preyMass, x: 0, y: 0, angle: pa, worldR: g.R, pace: g.pace, ai: ai({}) });
   // The coiler starts about `dist` from the prey, on its front half (its body trails behind it),
   // heading roughly across its way, and clear of the prey's body.
   const bot = coiler === 'bot';
@@ -103,7 +103,7 @@ function coilScene({ seed = 1, coiler = 'bot', prey: level = 'hard', preyMass = 
     const ba = pa + rand(-1.2, 1.2), cd = dist + rand(-30, 30);
     const cx = Math.cos(ba) * cd, cy = Math.sin(ba) * cd;
     const ca = ba + (rng() < 0.5 ? 1 : -1) * (Math.PI / 2) + rand(-0.4, 0.4);
-    const w = new Worm({ id: id(), rng, name: 'Coiler', skin: SKINS[1], mass: coilerMass, x: cx, y: cy, angle: ca, worldR: g.R,
+    const w = new Worm({ id: id(), rng, name: 'Coiler', skin: SKINS[1], mass: coilerMass, x: cx, y: cy, angle: ca, worldR: g.R, pace: g.pace,
       ai: bot ? ai({ prey: null, huntUntil: 1e9 }) : null });
     let near = Infinity;
     for (let i = 0; i < w.sx.length; i++) {

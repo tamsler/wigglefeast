@@ -176,6 +176,8 @@ test('the bot to compare with is always the same Hard bot (#244)', () => {
   const world = JSON.parse(JSON.stringify(new E.Game({ botCount: 40, difficulty: 'easy', mode: 'classic' }, null, { seed: 9 })));
   const load = (difficulty) => new E.Game(null, { ...world, settings: { ...world.settings, difficulty } }, { seed: 3 });
   const easy = load('easy'), hard = load('hard'), asEasy = load('easy');
+  // Worms on Hard are faster, and the bot has to steer the worm it is given: compare at the same pace (#265).
+  for (const w of hard.worms) Object.assign(w, { pace: easy.pace, speed: E.CFG.BASE_SPEED * easy.pace });
   let differs = 0;
   easy.worms.forEach((w, i) => {
     const rng = easy.rng, ai = w.ai, target = w.targetAngle;
