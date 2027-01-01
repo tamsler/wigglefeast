@@ -58,7 +58,7 @@ Hard bots also **learn how you escape a cut-off**, across games: whether you usu
 
 Bots that read other worms (some on Normal, all on Hard) keep their distance from a worm they just saw kill, and hold a grudge against one that tried to cut them off: they come after it if they can (never more than two at once), or keep away if it's too big. That includes you: cut a bot off and it may come after you for a while.
 
-**Network bots:** on Normal and Hard, one in five bots doesn't follow rules but steers with a small neural network, trained on recorded games of the game's author. It decides where to go and when to boost; the checks against running into things stay in charge. Part of the time they make sure they could still turn round, so they aren't easy to trap, but it can be done. The network is part of the game and doesn't change or learn while you play. See [tools/neural/README.md](tools/neural/README.md).
+**Network bots:** on Normal and Hard, one in five bots doesn't follow rules but steers with a small neural network, trained on recorded games of the game's author. It decides where to go and when to boost; the checks against running into things stay in charge. Part of the time they make sure they could still turn round, so they aren't easy to trap, but it can be done. The network is part of the game and doesn't change or learn while you play. [How a neural network plays this game](tools/neural/learn/README.md) explains it to anyone who wants to learn about neural networks; [tools/neural/README.md](tools/neural/README.md) is the guide to training one on your own games.
 
 Bots only use what you could see on screen, never your steering input, and treat you like any other worm.
 

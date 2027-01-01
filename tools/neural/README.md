@@ -10,7 +10,7 @@ The goal: record your own games, train a small neural network on them, and let s
 | 4. Bots that use the network | **Works** (#260) |
 | 5. Self-play: let the network improve by playing | Idea, optional |
 
-This guide covers all five.
+This guide covers all five. New to neural networks? [How a neural network plays this game](learn/README.md) explains them from the start, with pictures and a small one to run yourself.
 
 ## 1. Record your games
 
