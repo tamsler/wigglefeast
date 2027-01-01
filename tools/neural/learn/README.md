@@ -27,20 +27,24 @@ There are two ways to make a bot:
 
 Learning to copy someone from examples is called **imitation learning**. Most of the work happens long before you play:
 
+**Before the release,** on a developer's computer:
+
 ```mermaid
-flowchart TB
-  subgraph before["Before the release, on a developer's computer"]
-    direction LR
-    A[Play and<br/>record games] --> B[Replay them and<br/>take 10 examples<br/>per second]
-    B --> C[Train the<br/>network]
-    C --> D{Good enough<br/>on unseen games?}
-  end
-  subgraph game["In the game, 10 times a second"]
-    direction LR
-    F[See] --> G[Ask the<br/>network] --> H[Check that<br/>it is safe] --> I[Steer]
-  end
-  D -- yes --> E[(mind-data.js)]
-  E --> G
+flowchart LR
+  A[Play and<br/>record] --> B[Replay and take<br/>examples]
+  B --> C[Train the<br/>network]
+  C --> D[Test it on<br/>unseen games]
+  D --> E[(mind-data.js)]
+```
+
+**In the game,** ten times a second for every one of these bots:
+
+```mermaid
+flowchart LR
+  E[(mind-data.js)] --> G
+  F[See] --> G[Ask the<br/>network]
+  G --> H[Check that<br/>it is safe]
+  H --> I[Steer]
 ```
 
 In the game the network only answers. It doesn't learn while you play.
@@ -193,16 +197,15 @@ The [guide](../README.md#the-verdict) has the details.
 Predicting a player well isn't the same as playing well. A copy makes small mistakes, and those lead to situations the player never got into, where the network has no examples to go by. So the network decides what the bot *wants*, and ordinary code decides what is *safe*:
 
 ```mermaid
-flowchart TB
-  A[See: 292 numbers] --> B[Three networks answer,<br/>and their chances are averaged]
-  B --> C[Goal: a heading,<br/>and whether to boost]
-  C --> D{Circled, or about<br/>to be cut off?}
-  D -- yes --> E[Escape instead]
-  D -- no --> F[Keep the goal]
-  E --> G[Score many headings:<br/>danger counts most, then<br/>how close it is to the goal]
-  F --> G
-  G --> H[Steer to the best one.<br/>Boost only if the way is clear]
+flowchart LR
+  A[See:<br/>292 numbers] --> B[Ask the three<br/>networks]
+  B --> C[Goal: a heading<br/>and a boost]
+  C --> D[In a trap?<br/>Escape instead]
+  D --> E[Steer: the safest<br/>way near the goal]
 ```
+
+- **Escape instead:** if another worm circles the bot or is about to cut it off, bots that know how to escape do that and forget the goal.
+- **Steer:** the bot scores many possible headings. Danger counts most, then how close a heading is to the goal. It takes the best one, and boosts only if the way is clear.
 
 Part of the time, the bot also checks that it could still turn round before it goes somewhere. Always checking made these bots nearly impossible to trap, and never checking sent them into every dead end. Mixing learned behavior with fixed rules like this is common in practice.
 
