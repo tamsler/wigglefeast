@@ -68,11 +68,19 @@ With the same version of Node, the same recordings and the same version of the t
 - **THEN** both network files are identical
 
 ### Requirement: Training data stays private
-Recordings, examples and trained networks SHALL stay on the computer, in folders that git ignores. The tool SHALL NOT connect to anything.
+Recordings, examples, reports and trained networks SHALL stay on the computer, in folders that git ignores. The tools SHALL NOT connect to anything. A trained network SHALL become part of the game only through a separate command that a person runs for that purpose, never as part of training. What that command writes SHALL hold only the network: no names, dates, recordings or examples.
 
 #### Scenario: After training
 - **WHEN** a network has been trained in a clean copy of the repository
 - **THEN** git reports no new files
+
+#### Scenario: Putting a network into the game
+- **WHEN** the separate command is run on a trained network
+- **THEN** it writes one game file with that network and nothing else from the training
+
+#### Scenario: A damaged network
+- **WHEN** the separate command is given a file that isn't a valid network
+- **THEN** it says so and leaves the game's file as it was
 
 ### Requirement: Only new games count for the verdict
 The verdict SHALL count only runs recorded after the date the network was designed, which is written in the code and the guide. Older runs SHALL be used for training, never for the verdict. A new run SHALL still be judged only by networks that were not trained on it.

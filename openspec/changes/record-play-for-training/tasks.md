@@ -40,5 +40,5 @@
 ## Workflow follow-up
 
 - Open the pull request with `Closes #242`, run the `pr-reviewer` agent, deal with its findings, and merge once the checks pass.
-- After the merge, run `/openspec-archive-change`.
+- After the merge, run `/openspec-archive-change`. Waits for 6.4. The main specs are already up to date (#262), so don't sync them again.
 - Open the issue for training the network.
