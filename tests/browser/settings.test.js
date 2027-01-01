@@ -141,6 +141,73 @@ test('Settings opens from the menu and from the pause panel, and Back returns th
   });
 });
 
+test('the Advanced section starts closed and opens by press and by keyboard (#267)', async (t) => {
+  const page = await open({});
+  t.after(() => page.close());
+  const isOpen = () => page.eval(`document.getElementById('advanced').open`);
+  const typed = async (code, key, vk, text) => {
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', code, key, windowsVirtualKeyCode: vk, ...(text ? { text } : {}) });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', code, key, windowsVirtualKeyCode: vk });
+  };
+  const focusLine = () => page.eval(`document.querySelector('#advanced summary').focus()`);
+  // The controls Tab reaches after Show tips again.
+  const tabbed = async () => {
+    await page.eval(`document.getElementById('showTips').focus()`);
+    const ids = [];
+    for (let i = 0; i < 8 && ids[ids.length - 1] !== 'closeSettings'; i++) {
+      await typed('Tab', 'Tab', 9);
+      ids.push(await page.eval(`(document.activeElement.id || document.activeElement.dataset.v || document.activeElement.tagName)`));
+    }
+    return ids;
+  };
+
+  await t.test('from the menu: closed, its controls out of reach; a press opens and closes it', async () => {
+    await page.click('#openSettings');
+    assert.equal(await isOpen(), false);
+    assert.equal(await page.eval(`document.querySelector('#advanced summary').textContent.trim()`), 'Advanced');
+    assert.equal(await page.eval(`document.getElementById('recordPick').checkVisibility()`), false);
+    assert.deepEqual(await tabbed(), ['SUMMARY', 'closeSettings']);
+    for (const open of [true, false, true]) { // the line moves as the panel grows
+      const at = await page.eval(`(() => { const r = document.querySelector('#advanced summary').getBoundingClientRect(); return [r.left + 30, r.top + r.height / 2]; })()`);
+      await page.mouse('mousePressed', ...at, 1);
+      await page.mouse('mouseReleased', ...at, 0);
+      assert.equal(await isOpen(), open);
+    }
+    assert.equal(await page.eval(`document.getElementById('recordPick').checkVisibility()`), true);
+    assert.deepEqual(await tabbed(), ['SUMMARY', 'on', 'off', 'closeSettings'], 'Export and Delete are off without recordings');
+  });
+
+  await t.test('closed again the next time, also from the pause panel', async () => {
+    await page.click('#closeSettings');
+    await page.click('#openSettings');
+    assert.equal(await isOpen(), false);
+    await page.click('#advanced summary');
+    await page.click('#closeSettings');
+    await page.startRun();
+    await page.eval('window.__player.shield = 1e5');
+    await page.press('KeyP');
+    await page.waitFor(`!document.getElementById('paused').classList.contains('hidden')`, 'pause');
+    await page.click('#pausedSettings');
+    assert.equal(await isOpen(), false);
+  });
+
+  await t.test('Space and Enter open and close it; P and Esc still close Settings', async () => {
+    await focusLine();
+    await typed('Space', ' ', 32, ' ');
+    assert.equal(await isOpen(), true, 'Space opens it');
+    await typed('Enter', 'Enter', 13, '\r');
+    assert.equal(await isOpen(), false, 'Enter closes it');
+    for (const [code, key, vk] of [['KeyP', 'p', 80], ['Escape', 'Escape', 27]]) {
+      await focusLine();
+      await typed(code, key, vk);
+      assert.equal(await hidden(page, 'settingsScreen'), true, `${code} closes Settings`);
+      assert.equal(await hidden(page, 'paused'), false, 'the run stays paused');
+      await page.click('#pausedSettings');
+    }
+  });
+  assert.deepEqual(page.exceptions, []);
+});
+
 test('Show tips again is in Settings, not on the stats screen (#13)', async (t) => {
   const page = await open({});
   t.after(() => page.close());

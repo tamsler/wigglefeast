@@ -9,6 +9,16 @@ const { readFile } = require('../../tools/neural/replay.js');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const info = (page) => page.eval('window.wigglefeastDebug.recordingsIdle().then(() => window.wigglefeastDebug.recording())');
 const status = (page) => page.eval(`document.getElementById('recordStatus').textContent`);
+// What the line of the Advanced section says next to its name (#267).
+const note = (page) => page.eval(`document.getElementById('advancedNote').textContent`);
+// Opens Settings and, in it, the Advanced section with the recording controls.
+async function openRecording(page, from = '#openSettings') {
+  await page.click(from);
+  const isOpen = () => page.eval(`document.getElementById('advanced').open`);
+  assert.equal(await isOpen(), false, 'the section starts closed');
+  await page.click('#advanced summary');
+  assert.equal(await isOpen(), true);
+}
 const shows = (page, id) => page.eval(`!document.getElementById('${id}').classList.contains('hidden')`);
 // Clears the world of worms while no run is on, so that a test's run isn't ended by a giant. Only small
 // bots come back. (Changing the world during a recorded run would spoil the recording.)
@@ -61,4 +71,4 @@ async function exportTo(page, dir) {
 }
 const tempDir = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'wigglefeast-rec-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
 
-module.exports = { sleep, info, status, shows, open, calm, startSafe, shortPieces, play, mouse, quit, intoTheWall, exportTo, tempDir };
+module.exports = { sleep, info, status, note, openRecording, shows, open, calm, startSafe, shortPieces, play, mouse, quit, intoTheWall, exportTo, tempDir };

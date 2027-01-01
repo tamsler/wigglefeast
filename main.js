@@ -1698,6 +1698,7 @@
       $(id).value = pct;
       $(valId).textContent = pct + '%';
     }
+    if (syncRecordings) syncRecordings(); // the Advanced line says whether recording is on (#267)
   };
   syncSettingsScreen();
   function openSettings() {
@@ -1705,6 +1706,7 @@
     settingsFrom = mode;
     $(mode === 'menu' ? 'menu' : 'paused').classList.add('hidden');
     $('showTips').textContent = '\u{1F4A1} Show tips again';
+    $('advanced').open = false; // (#267)
     syncSettingsScreen();
     recorder.refresh();
     $('settingsScreen').classList.remove('hidden');
@@ -1721,6 +1723,8 @@
   $('openSettings').addEventListener('click', openSettings);
   $('pausedSettings').addEventListener('click', openSettings);
   $('closeSettings').addEventListener('click', closeSettings);
+  // The Advanced section is at the bottom of a panel that may scroll: show what has opened (#267).
+  $('advanced').addEventListener('toggle', () => { if ($('advanced').open) $('advanced').scrollIntoView({ block: 'nearest' }); });
   for (const b of document.querySelectorAll('#qualityPick button')) b.addEventListener('click', () => {
     settings.quality = b.dataset.v;
     applyQuality();
@@ -1732,7 +1736,7 @@
     saveSettings();
     syncSettingsScreen();
   });
-  // Recordings (#242): how many there are, and exporting or deleting all of them.
+  // Recordings (#242), in the Advanced section: how many there are, and exporting or deleting all of them.
   const fmtSize = (b) => (b < 1e5 ? `${Math.max(1, Math.round(b / 1e3))} KB` : `${(b / 1e6).toFixed(1)} MB`);
   let exporting = false, recordNote = '';
   syncRecordings = () => {
@@ -1741,6 +1745,13 @@
       : (count ? `${count.toLocaleString()} recording${count === 1 ? '' : 's'}, ${fmtSize(bytes)}.` : 'No recordings yet.') +
         (full ? ' Storage for recordings is full: export and delete them to record more.' : failed ? ` The last recording could not be saved${failed === 'room' ? ': the browser has no space left' : ''}.` : '') + recordNote;
     for (const id of ['exportRecordings', 'deleteRecordings']) $(id).disabled = !available || !(count || full) || exporting;
+    // What the closed Advanced line says (#267): nobody is recorded, or has recordings that fail, without seeing it.
+    const stored = count ? `${count.toLocaleString()} recording${count === 1 ? '' : 's'}` : '';
+    $('advancedNote').textContent = !settings.record ? stored
+      : !available ? 'recording not available'
+        : full ? 'recording storage full'
+          : failed ? 'last recording not saved'
+            : stored ? `recording on · ${stored}` : 'recording on';
   };
   syncRecordings();
   for (const b of document.querySelectorAll('#recordPick button')) b.addEventListener('click', () => {
@@ -1920,8 +1931,8 @@
       return;
     }
     if (ALL_KEYS.includes(e.code)) {
-      // Outside a run, Space on a focused button presses it instead of boosting (#50).
-      if (e.code === 'Space' && mode !== 'playing' && e.target.closest && e.target.closest('button, a[href]')) return;
+      // Outside a run, Space on a focused button, or on the Advanced line (#267), presses it instead of boosting (#50).
+      if (e.code === 'Space' && mode !== 'playing' && e.target.closest && e.target.closest('button, a[href], summary')) return;
       heldKeys.add(e.code);
       syncKeys();
       if (KEYS.boost.includes(e.code)) e.preventDefault();
@@ -1943,7 +1954,7 @@
         toggleView();
         break;
       case 'Enter': // a focused button presses itself; running both started two runs (#184)
-        if (e.target.closest && e.target.closest('button, a[href]')) break;
+        if (e.target.closest && e.target.closest('button, a[href], summary')) break;
         if (mode === 'dead' && !$('death').classList.contains('hidden')) startPlaying();
         break;
     }

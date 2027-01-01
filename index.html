@@ -166,22 +166,25 @@
         <div class="label">Music <span id="volMusicVal">100%</span></div>
         <input type="range" id="volMusic" min="0" max="100" step="1" value="100" aria-label="Music volume">
       </div>
-      <h3>Recording</h3>
-      <div class="setting">
-        <div class="label">Record my games</div>
-        <div class="seg" id="recordPick">
-          <button data-v="on">On</button>
-          <button data-v="off">Off</button>
-        </div>
-      </div>
-      <div class="help" id="recordHelp">Keeps how you play, from your next run on, to train bots that play like you. Recordings stay on this device unless you export them.</div>
-      <div class="help" id="recordStatus" aria-live="polite"></div>
-      <div class="pair">
-        <button id="exportRecordings" class="ghost">Export recordings</button>
-        <button id="deleteRecordings" class="ghost danger">Delete recordings</button>
-      </div>
       <h3>Help</h3>
       <button id="showTips" class="ghost">💡 Show tips again</button>
+      <!-- For the few who train bots (#267): closed whenever Settings opens; its line says what recording is doing. -->
+      <details id="advanced">
+        <summary>Advanced <span id="advancedNote"></span></summary>
+        <div class="setting">
+          <div class="label">Record my games</div>
+          <div class="seg" id="recordPick">
+            <button data-v="on">On</button>
+            <button data-v="off">Off</button>
+          </div>
+        </div>
+        <div class="help" id="recordHelp">Keeps how you play, from your next run on, to train bots that play like you. Recordings stay on this device unless you export them.</div>
+        <div class="help" id="recordStatus" aria-live="polite"></div>
+        <div class="pair">
+          <button id="exportRecordings" class="ghost">Export recordings</button>
+          <button id="deleteRecordings" class="ghost danger">Delete recordings</button>
+        </div>
+      </details>
       <button id="closeSettings" class="primary">Back</button>
     </div>
   </div>
