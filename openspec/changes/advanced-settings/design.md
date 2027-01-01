@@ -50,6 +50,10 @@ The section is at the bottom of a panel that scrolls on phones, so what opens ca
 - **[Someone who reads an older guide looks for "Recording"]** → The closed line mentions recording as soon as it is in use, and the README and the training guide say where the switch is.
 - **[`<details>` looks different in each browser]** → The marker is drawn by the game's own styles. The layout test covers a phone and a desktop size.
 
+## Phone check
+
+The owner tried it on their phone on 2027-01-01: it "works well", and they asked for the release.
+
 ## Migration Plan
 
 Release 1.43.0. Settings and recordings are stored as before, so going back needs nothing special.
