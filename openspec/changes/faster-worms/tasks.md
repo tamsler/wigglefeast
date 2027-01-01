@@ -18,8 +18,8 @@
 
 - [x] 3.1 Set `VERSION` in `sw.js` to 1.42.0, and say in the README's part on difficulty that worms are faster on Normal and Hard. Verify with `.github/scripts/check-version.sh origin/main`.
 - [x] 3.2 Run every test (`node --test "tests/**/*.test.js"`), as the five shards at the same time. Verify that all pass.
-- [ ] 3.3 The owner plays the finished version on a real phone, on Normal and Hard, small and above 10,000 mass. Ask whether it is too fast to steer by touch and whether the step from Easy to Normal feels right. Verify by writing the answers in design.md.
-- [ ] 3.4 Open the pull request with `Closes #265` and run the `pr-reviewer` agent. Verify that the checks pass and that every finding is fixed or answered.
+- [x] 3.3 The owner plays the finished version on a real phone, on Normal and Hard, small and above 10,000 mass. Ask whether it is too fast to steer by touch and whether the step from Easy to Normal feels right. Verify by writing the answers in design.md.
+- [x] 3.4 Open the pull request with `Closes #265` and run the `pr-reviewer` agent. Verify that the checks pass and that every finding is fixed or answered.
 
 ## Workflow follow-up
 

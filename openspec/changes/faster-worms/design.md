@@ -35,7 +35,7 @@ Measured again with the finished code, on the same seeds: ordinary bots live 21 
 ## Decisions
 
 ### 1. One pace per level
-Each level in `DIFFICULTY` gets a `pace`: 1, 1.15 and 1.25. Speed and turn rate are both multiplied by it wherever they are used: moving, reachable paths, predicted heads and cut-off points. `BASE_SPEED` stays 230. The radius of a turn is speed divided by turn rate, so it stays the same. On Easy everything is multiplied by 1, which changes no digit, so Easy worlds stay identical.
+Each level in `DIFFICULTY` gets a `pace`: 1, 1.15 and 1.25. Speed and turn rate are both multiplied by it wherever they are used: moving, reachable paths, predicted heads and cut-off points. `BASE_SPEED` stays 230. The radius of a turn is speed divided by turn rate, so it stays the same. The page has turn rates of its own for the arrow keys and for steering in the eye view (`applyInput` in `main.js`), slower than a small worm can turn. They are multiplied by the pace too: without that, those turns would be up to 25% wider on Hard. On Easy everything is multiplied by 1, which changes no digit, so Easy worlds stay identical.
 
 *Alternative:* run the world's clock faster. Rejected, because power-ups, food and timers would speed up too.
 
@@ -59,7 +59,7 @@ Games recorded from this release on are played at their level's speed. Whoever t
 
 - **[The step from Easy to Normal gets bigger]** → Accepted: the owner wants Easy calm and the harder levels faster. The README says that speed rises with the level.
 - **[Deaths feel too sudden on Hard]** → The owner chose this speed after playing it. Decision 4 names the first thing to change.
-- **[Too fast to steer on a phone]** → Not tried yet. The owner checks Normal and Hard on a phone before the release.
+- **[Too fast to steer on a phone]** → The owner played the finished version on their phone on 2027-01-01: it "plays well", and they asked for the release. They raised no concern about the step from Easy to Normal.
 - **[A fast worm outruns the food it pulls in]** → Checked: on Hard, boosting with the speed power-up, a worm moves about 755 units a second, while pulled food starts at 700. It still eats everything ahead of it and to its sides. Only food already behind it is left a little sooner than on Easy. Nothing was changed.
 - **[Large worlds run slower]** → Bots check farther ahead. Measured with 150 bots: about 2%.
 - **[Old and new scores aren't comparable on Normal and Hard]** → Accepted. Nothing is reset.

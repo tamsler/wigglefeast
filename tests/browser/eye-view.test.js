@@ -371,7 +371,7 @@ test('eye view: steering (#225)', async (t) => {
   const steadyRates = async () => { const from = await play(0.2); return rates(from, await play(0.3)); };
   const list = (r, digits = 2) => r.map((x) => x.toFixed(digits)).join(', ');
 
-  await t.test('top view: keys turn the target as before, about 4.2 rad/s while held', async () => {
+  await t.test('top view: keys turn the target as before, about 4.2 rad/s (times the level\'s pace) while held', async () => {
     await inView(page, false);
     await page.key('keyDown', 'ArrowRight'); // the keyboard takes over from the mouse, in the first frame that sees it
     await play(0.1);
@@ -382,8 +382,8 @@ test('eye view: steering (#225)', async (t) => {
     await page.key('keyUp', 'ArrowRight');
     await page.frames(2);
     const [down, up] = await page.eval('[window.__down, window.__up]');
-    const held = await rates(down, up, 'target');
-    assert.ok(held.length >= 3 && held.every((r) => Math.abs(r - 4.2) < 0.05), `target turn rates (rad/s): ${list(held)}`);
+    const held = await rates(down, up, 'target'), full = 4.2 * (await page.eval('window.__game.pace'));
+    assert.ok(held.length >= 3 && held.every((r) => Math.abs(r - full) < 0.05), `target turn rates (rad/s): ${list(held)}`);
   });
 
   await t.test('eye view: a short tap turns a few degrees and holds the new heading', async () => {
@@ -432,6 +432,36 @@ test('eye view: steering (#225)', async (t) => {
     await page.mouse('mouseMoved', 640, 400, 0);
     const straight = await steadyRates();
     assert.ok(straight.length >= 3 && straight.every((r) => Math.abs(r) < 0.05), `straight on (rad/s): ${list(straight, 3)}`);
+  });
+
+  await t.test('keys and the eye view turn the worm equally tightly on every level (#265)', async () => {
+    const circle = {}; // radius: speed / turn rate
+    for (const level of ['easy', 'normal', 'hard']) {
+      const speed = await page.eval(`(() => {
+        const pace = window.WormEngine.DIFFICULTY.${level}.pace;
+        window.__game.pace = window.__player.pace = pace;
+        return window.WormEngine.CFG.BASE_SPEED * pace;
+      })()`);
+      const radius = async () => { const r = await steadyRates(); return speed / (r.reduce((a, b) => a + b, 0) / r.length); };
+      await inView(page, false);
+      await page.key('keyDown', 'ArrowRight');
+      const top = await radius();
+      await page.key('keyUp', 'ArrowRight');
+      await inView(page, true);
+      await page.key('keyDown', 'ArrowRight');
+      await play(0.6); // up to full speed
+      const keys = await radius();
+      await page.key('keyUp', 'ArrowRight');
+      await page.mouse('mouseMoved', 1090, 400, 0);
+      await page.mouse('mouseMoved', 1100, 400, 0);
+      circle[level] = { top, keys, pointer: await radius() };
+    }
+    for (const level of ['normal', 'hard']) {
+      for (const [how, r] of Object.entries(circle[level])) {
+        assert.ok(Math.abs(r / circle.easy[how] - 1) < 0.03, `${level}, ${how}: a radius of ${r.toFixed(1)}, on easy ${circle.easy[how].toFixed(1)}`);
+      }
+    }
+    await page.eval('window.__game.pace = window.__player.pace = window.WormEngine.DIFFICULTY[window.__game.settings.difficulty].pace');
   });
 
   await t.test('switching to eye view holds the heading until the mouse moves', async () => {

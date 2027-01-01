@@ -26,10 +26,10 @@ test('a habits record starts empty, rejects anything invalid, and fades one enco
 });
 
 // The player heads +x from the origin; a bot alongside, ahead on the player's +1 side (+y),
-// is cutting it off and doesn't re-plan during the test. Distances are for the speed on easy and grow with the pace (#265).
-function cutOff(record = freshHabits(), bot = { x: 150, y: 120, angle: 0 }) {
-  const k = DIFFICULTY.hard.pace;
-  const s = scene('hard', [{ name: 'You', mass: 15, x: 0, y: 0, angle: 0 }, { name: 'Cutter', mass: 100, ai: { huntUntil: 1e9 }, ...bot, x: bot.x * k, y: bot.y * k }]);
+// is cutting it off and doesn't re-plan during the test. It is farther off than on easy by the pace, so it comes as close in the same time (#265).
+const K = DIFFICULTY.hard.pace;
+function cutOff(record = freshHabits(), bot = { x: 150 * K, y: 120 * K, angle: 0 }) {
+  const s = scene('hard', [{ name: 'You', mass: 15, x: 0, y: 0, angle: 0 }, { name: 'Cutter', mass: 100, ai: { huntUntil: 1e9 }, ...bot }]);
   const [p, b] = s.worms;
   p.isPlayer = true;
   s.game.player = p;
