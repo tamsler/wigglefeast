@@ -50,10 +50,13 @@ test('food and power-ups refill at the same pace at any update rate (#48)', () =
 });
 
 test('a 150-bot Hard world stays healthy within the tick budget (#81)', () => {
+  require('../mind.js'); // with network bots, as in the game (#260)
+  require('../mind-data.js');
   const { g, msPerTick, shortfalls, avgBots } = simulate(MAX_BOTS, 'hard', 20);
+  assert.ok(g.worms.filter((w) => w.ai && w.ai.mimic).length > 20, 'network bots take part');
   assert.ok(g.worms.every((w) => Number.isFinite(w.mass) && w.sx.every(Number.isFinite)), 'finite state');
   assert.equal(shortfalls, 0, 'living + queued bots always cover the target');
   assert.ok(avgBots >= MAX_BOTS * 0.8, `average ${avgBots.toFixed(0)} bots alive`);
-  // Same loose limit as the other simulation tests; locally about 2 ms.
+  // Same loose limit as the other simulation tests; locally about 4 ms.
   assert.ok(msPerTick < 25, `${msPerTick.toFixed(2)} ms per tick is far too slow`);
 });

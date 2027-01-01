@@ -196,9 +196,9 @@ test('Show bot names off hides every bot label and nothing else (#13)', async (t
   await page.startRun('Hero');
   await bringBot(page);
 
-  await t.test('on: bots are labelled, with their kill tag', async () => {
+  await t.test('on: bots are labelled, without their kills', async () => {
     const l = await labels(page);
-    assert.ok(l.some((n) => n.label.startsWith('Zork') && /⚔\uFE0F?3/.test(n.label)), JSON.stringify(l.slice(0, 4)));
+    assert.ok(l.some((n) => n.label === 'Zork'), JSON.stringify(l.slice(0, 4)));
     assert.ok(l.some((n) => n.label === 'Hero'), 'and the player');
   });
 
@@ -226,7 +226,7 @@ test('Show bot names off hides every bot label and nothing else (#13)', async (t
     await page.click('#pausedSettings');
     await page.click('#namesPick button[data-v="on"]');
     await page.frames(3);
-    assert.ok((await labels(page)).some((n) => n.label.startsWith('Zork') && /⚔\uFE0F?3/.test(n.label)));
+    assert.ok((await labels(page)).some((n) => n.label === 'Zork'));
     await page.click('#closeSettings');
   });
 });

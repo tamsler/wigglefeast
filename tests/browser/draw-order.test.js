@@ -38,7 +38,7 @@ test('draw order around the player', async (t) => {
       return out;
     };
     lay(p, 1000, lava, line(px, py, px - 700, py, radiusFor(1000) * 0.42)); // no shield: drawn fully opaque (paused, so safe)
-    const [lighter, heavier, across, wrapper, wrapped] = g.worms.filter((w) => w.ai).slice(0, 5);
+    const [lighter, heavier, across, wrapper, wrapped] = g.worms.filter((w) => w.ai && !w.ai.mimic).slice(0, 5); // a network bot's nerve would be in the samples (#260)
     lay(lighter, 300, emerald, line(px - 120, py, px - 330, py, radiusFor(300) * 0.42));
     lay(heavier, 3000, emerald, line(px - 420, py, px - 650, py, radiusFor(3000) * 0.42));
     lay(across, 3000, emerald, line(px, py - 250, px, py + 250, radiusFor(3000) * 0.42));

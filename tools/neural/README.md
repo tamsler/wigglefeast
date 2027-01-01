@@ -7,10 +7,10 @@ The goal: record your own games, train a small neural network on them, and let s
 | 1. Record your games | **Works** (#242) |
 | 2. Check the recordings | **Works** (#242) |
 | 3. Train a network on them | **Works** (#244) |
-| 4. Bots that use the network | Planned |
+| 4. Bots that use the network | **Works** (#260) |
 | 5. Self-play: let the network improve by playing | Idea, optional |
 
-This guide covers all five. What is marked as planned describes the intention and may change.
+This guide covers all five.
 
 ## 1. Record your games
 
@@ -150,6 +150,7 @@ What it can't know: your plans, what you remember from outside the window, and h
 | `network.js` | The network, its training, and how several of them answer together |
 | `judge.js` | Sorts old and new runs, tests on unseen ones and gives the verdict |
 | `train.js` | The command and the report |
+| `ship.js` | Puts a trained network into the game |
 | `pool.js`, `random.js` | Several processor cores at once, and repeatable random numbers |
 
 Choices worth knowing:
@@ -175,12 +176,28 @@ It is plain JavaScript, because training takes only about a minute. Libraries we
 
 None of them would ship with the game, which has no dependencies.
 
-## 4. Bots that use the network (planned)
+## 4. Bots that use the network
 
-- Training writes the finished network to a small `.js` file that ships with the game, so it works offline and from disk. Your recordings don't ship, but everyone who plays meets bots that learned from you.
-- A few bots use it. The network suggests a direction and a boost, in place of the bot's own goal. The checks that keep bots from running into bodies and walls stay in charge, because a network that copies you will also meet situations you never recorded.
-- It runs in plain JavaScript with the engine's own maths (`Exact` in `engine.js`), so worlds still replay exactly.
-- Before a release: `tools/balance.js` for survival and time per step, and a playtest. The question is whether they are fun to play against, not only whether they are good.
+On Normal and Hard, one in five bots is a **network bot**. You recognize them by the nerve in their skin, which fans out into the head and has signals of light running down it, and a yellow dot on the minimap. Easy has none.
+
+- **The network decides where to go and when to boost,** ten times a second. It sees what a player with this worm would see on a 1440×900 screen.
+- **Safety comes first.** The checks that keep bots from running into bodies and the edge stay in charge, because a network that copies you also meets situations you never recorded. Evading cutters and escaping coils work as for other bots on that level.
+- **Careful part of the time.** In 40% of the seconds on Normal and 60% on Hard, a network bot goes only where it could still turn round. Always careful, they were nearly impossible to trap; never careful, they followed food into any dead end.
+- **It replays exactly.** The game uses its own maths for the network too, and a recording names the engine and the network it was made with.
+
+The numbers are `MIMIC_...` in `CFG`, at the top of `engine.js`. `node tools/balance.js --network on` shows how the levels play with them.
+
+### Put a network into the game
+
+```sh
+node tools/neural/ship.js networks/network.json
+```
+
+This writes `mind-data.js`, which ships with the game. Training never does it by itself.
+
+**Pushing that file publishes the network,** even on a branch that is never merged, and it can't be taken back. It holds no names, dates or recordings, but it does say something about how you play: everyone who gets the game meets bots that learned from you.
+
+A new network needs a new version of the game. Before a release, compare survival and time per step with `tools/balance.js`, and play it: the question is whether they are fun to play against, not only whether they are good.
 
 ## 5. Self-play (idea)
 

@@ -4,7 +4,8 @@
 // #78), how big bots get and how long a tick takes.
 // Usage: node tools/balance.js [--minutes 8] [--runs 3] [--bots 30] [--diff easy,normal,hard]
 //                              [--profile novice,careful,skilled] [--set SHED_RATE=0.01,easy.bigShare=0.1]
-//                              [--seed 12345]
+//                              [--seed 12345] [--network on]
+// --network on adds the bots that use the network (#260), as in the game; without it there are none.
 // --seed replays runs exactly (#100): run r of every row uses seed + r. Without it a random
 // seed is picked and printed, so any report can be rerun. Only ms/tick differs between replays.
 // --set tries values without editing engine.js: CFG keys by name, DIFFICULTY keys as
@@ -24,6 +25,7 @@ const RUNS = Number(args.runs || 3);
 const BOTS = Number(args.bots || 30);
 // 'expert' still names Hard (#177); an unknown name stops with a clear message.
 const DIFFS = args.diff ? args.diff.split(',').map((d) => difficultyOf(d) || (() => { throw new Error(`unknown --diff level: ${d}`); })()) : DIFFICULTIES;
+if (args.network === 'on') { require('../mind.js'); require('../mind-data.js'); }
 const SEED = args.seed !== undefined ? Number(args.seed) >>> 0 : Math.floor(Math.random() * 4294967296);
 for (const kv of (args.set || '').split(',').filter(Boolean)) {
   const [key, val] = kv.split('=');

@@ -89,6 +89,20 @@ test('runs played in Chrome replay exactly in Node (#242)', async (t) => {
   assert.deepEqual(page.exceptions, []);
 });
 
+test('a run among network bots replays exactly in Node (#260)', async (t) => {
+  const page = await open(true, { settings: { botCount: 30, difficulty: 'hard' } }), dir = tempDir(t);
+  t.after(() => page.close());
+  await page.waitFor('window.__game.worms.filter((w) => w.ai && w.ai.mimic).length === 6', 'the network bots to come back');
+  await page.startRun('Robin Q');
+  await play(page, 2.2); // a new worm is protected for 2.5 s
+  await quit(page);
+  await page.click('#openSettings');
+  const { file, recs } = await exportTo(page, dir), lines = [];
+  assert.ok(recs[0].world.worms.filter((w) => w.ai && w.ai.mimic).length >= 4, 'network bots took part');
+  assert.equal(recs[0].engine, await page.eval('window.WormEngine.engineId()'));
+  assert.equal(checkFile(file, engines(), (l) => lines.push(l)), 0, lines.join('\n'));
+});
+
 test('a recording knows how the player saw and steered (#242)', async (t) => {
   const page = await open(true, { webgl: true }), dir = tempDir(t);
   t.after(() => page.close());

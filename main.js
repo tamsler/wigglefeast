@@ -2044,6 +2044,106 @@
   const LEARN_FADE = 0.5; // seconds the brain takes to fade once the watching ends
   const learningSeen = new Map(); // bot -> page time it was last seen being watched
   const learningAlpha = new Map(); // bot id -> alpha drawn in the last frame, for the tests
+  // Network bots (#260) have a nerve in their skin, in a light or dark shade of the skin's own colour: a fine
+  // line along the middle of the body with short branches, and signals running from head to tail. Behind the
+  // eyes it ends in a small implant, with threads fanning out into the head. All of it is inside the body, so
+  // the edge that kills stays clear (#190). Signals follow game time: they stop while paused. Low has none.
+  const NET_COLOR = '#ffe14d'; // their dots on the minimap
+  const SIGNAL_SPEED = 42, SIGNAL_LEVELS = 4; // segments per second; steps in which a signal fades out behind its tip
+  // Where the threads end, in head radii from the middle of the head: forward, sideways. Under or behind the eyes.
+  const THREADS = [[0, 0], [-0.1, 0.2], [-0.12, 0.42], [-0.2, 0.64], [-0.45, 0.8], [-0.1, -0.2], [-0.12, -0.42], [-0.2, -0.64], [-0.45, -0.8]];
+  const nerveColors = new Map(); // skin -> { line, edge, signal }
+  function nerveOf(skin) {
+    let c = nerveColors.get(skin);
+    if (!c) {
+      const light = ([r, g, b]) => (0.3 * r + 0.59 * g + 0.11 * b) / 255;
+      const pale = skin.colors.reduce((s, h) => s + light(rgbOf(h)), 0) / skin.colors.length > 0.6;
+      const bright = skin.colors.reduce((a, b) => (light(rgbOf(b)) > light(rgbOf(a)) ? b : a));
+      const own = light(rgbOf(skin.accent)) < 0.25 ? bright : skin.accent; // a dark accent would turn grey
+      c = pale ? { line: mix(skin.accent, '#1a1020', 0.6), edge: 'rgba(255,255,255,0.35)', signal: '#ffffff' }
+        : { line: mix(own, '#ffffff', 0.45), edge: 'rgba(0,0,0,0.35)', signal: '#ffffff' };
+      nerveColors.set(skin, c);
+    }
+    return c;
+  }
+  const spinesDrawn = []; // the worms drawn with a nerve in the last frame, for the tests
+  function drawSpine(w, t) {
+    const { sx, sy, r } = w, last = sx.length - 1, a0 = ctx.globalAlpha, color = nerveOf(w.skin);
+    const step = every(1.6), gap = every(15), run = every(4.2), tip = (t * SIGNAL_SPEED) % gap; // the first signal's place
+    const thin = 1 / cam.z, line = Math.max(1.3 * thin, r * 0.13), twig = Math.max(thin, r * 0.075), thread = Math.max(0.7 * thin, r * 0.05), cell = r * 0.11, edge = r * 0.09;
+    const root = Math.min(last, every(1.5)); // the segment with the implant
+    const twigs = new Path2D(), cells = new Path2D();
+    const lit = Array.from({ length: SIGNAL_LEVELS }, () => null); // branches a signal is passing, brightest first
+    const branch = (p, c, x, y, ex, ey) => { p.moveTo(x, y); p.lineTo(ex, ey); c.moveTo(ex + cell, ey); c.arc(ex, ey, cell, 0, TAU); };
+    const [s0, s1] = stepRange(root + step, step, last - 1);
+    for (let i = s0; i <= s1; i += step) {
+      const [tx, ty, nx, ny] = normalAt(sx, sy, i), side = ((i - root) / step) % 2 ? 1 : -1;
+      const out = side * r * 0.54 * Math.min(1, 0.35 + (last - i) / every(4)), back = r * 0.42; // shorter near the tail
+      const ex = sx[i] + nx * out - tx * back, ey = sy[i] + ny * out - ty * back;
+      branch(twigs, cells, sx[i], sy[i], ex, ey);
+      const behind = (((tip - i) % gap) + gap) % gap;
+      if (lowGfx || behind >= run) continue;
+      const level = lit[Math.floor((behind / run) * SIGNAL_LEVELS)] ||= [new Path2D(), new Path2D()];
+      branch(level[0], level[1], sx[i], sy[i], ex, ey);
+    }
+    // The threads: curves that leave the implant along the body and spread out in the head.
+    const head = !span || span[0] <= root ? new Path2D() : null, ix = sx[root], iy = sy[root];
+    if (head) {
+      const [tx, ty] = last ? normalAt(sx, sy, root) : [Math.cos(w.angle), Math.sin(w.angle)], c = Math.cos(w.angle), s = Math.sin(w.angle);
+      for (const [f, q] of THREADS) {
+        const x = sx[0] + (c * f - s * q) * r, y = sy[0] + (s * f + c * q) * r;
+        head.moveTo(ix, iy);
+        head.bezierCurveTo(ix + tx * r * 0.45, iy + ty * r * 0.45, x - (c * 0.7 + s * q * 0.5) * r, y - (s * 0.7 - c * q * 0.5) * r, x, y);
+      }
+    }
+    ctx.globalAlpha = a0 * 0.85;
+    ctx.strokeStyle = color.edge;
+    traceOn(ctx, sx, sy, last, root);
+    ctx.lineWidth = line + 2 * edge; ctx.stroke();
+    ctx.strokeStyle = ctx.fillStyle = color.line;
+    ctx.lineWidth = line; ctx.stroke();
+    ctx.lineWidth = twig; ctx.stroke(twigs);
+    ctx.fill(cells);
+    if (head) {
+      ctx.strokeStyle = color.edge; // keeps the threads visible on a head of their own colour
+      ctx.lineWidth = thread + edge; ctx.stroke(head);
+      ctx.strokeStyle = color.line;
+      ctx.lineWidth = thread; ctx.stroke(head);
+      ctx.beginPath(); ctx.arc(ix, iy, r * 0.2, 0, TAU); ctx.fill();
+      ctx.strokeStyle = color.edge; ctx.lineWidth = edge; ctx.stroke();
+    }
+    spinesDrawn.push({ id: w.id, signals: !lowGfx });
+    ctx.globalAlpha = a0;
+    if (lowGfx) return;
+    ctx.strokeStyle = ctx.fillStyle = color.signal;
+    // Every signal starts in the head: the threads light up, then the implant sends it off.
+    const spark = Math.max(0, 1 - Math.min(tip, gap - tip) / (run * 0.9));
+    if (head && spark > 0) {
+      ctx.globalAlpha = a0 * 0.8 * spark;
+      ctx.lineWidth = thread; ctx.stroke(head);
+      ctx.beginPath(); ctx.arc(ix, iy, r * 0.13, 0, TAU); ctx.fill();
+    }
+    ctx.lineWidth = twig;
+    lit.forEach((paths, level) => {
+      if (!paths) return;
+      ctx.globalAlpha = a0 * 0.8 * (1 - level / SIGNAL_LEVELS);
+      ctx.stroke(paths[0]);
+      ctx.fill(paths[1]);
+    });
+    // Along the nerve: overlapping stretches, all from the tip, so that it is brightest there.
+    ctx.globalAlpha = a0 * 0.35;
+    ctx.lineWidth = line;
+    const lo = Math.max(root, span ? span[0] : 0), hi = span ? span[1] : last;
+    for (let p = tip; p - run < hi; p += gap) {
+      for (let k = 1; k <= SIGNAL_LEVELS; k++) {
+        const from = Math.min(hi, Math.floor(p)), to = Math.max(lo, Math.ceil(p - (run * k) / SIGNAL_LEVELS));
+        if (from <= to) continue;
+        traceOn(ctx, sx, sy, from, to);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = a0;
+  }
   function drawLearningCues(t, z, view) {
     learningAlpha.clear();
     const e = game.encounter;
@@ -2086,6 +2186,7 @@
     recordingsIdle: () => recorder.idle(),
     gfx: () => ({ quality: settings.quality, low: lowGfx, dpr: DPR, canvas: [canvas.width, canvas.height], halos: foodHalos, dots: foodDots, highlights: highlightStrokes, ridges: ridgeStrokes }),
     namesDrawn: () => namesDrawn.map((n) => ({ ...n })),
+    spinesDrawn: () => spinesDrawn.map((s) => ({ ...s })), // #260
     previewFrames: () => previewFrames,
     learningCues: () => learningAlpha.size, // #138
     learningCue: (id) => learningAlpha.get(id) || 0,
@@ -2199,6 +2300,7 @@
 
       // Body in the skin's finish, with ridges (#58, #161)
       paintBody(ctx, sx, sy, r, skin, game.time, cam.z * DPR, lowGfx);
+      if (w.ai && w.ai.mimic) drawSpine(w, game.time);
       if (part === 'head') ctx.restore();
     }
 
@@ -2250,6 +2352,7 @@
     highlightStrokes = 0;
     ridgeStrokes = 0;
     namesDrawn.length = 0;
+    spinesDrawn.length = 0;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#0b0f1c';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -2372,9 +2475,8 @@
       const x = w.sx[0], y = w.sy[0];
       if (x < view.x0 || x > view.x1 || y < view.y0 || y > view.y1) continue;
       const ty = y - w.r - 8 / z;
-      // Reputation tags (#83): the worm's kills so far after its name (#126); a bot coming after
-      // you in red-orange. The player's own name has none: the leaderboard shows their kills (#193).
-      const label = w === player ? w.name : w.name + killTag(w);
+      // A bot coming after you has its name in red-orange (#83). Kills are only in the leaderboard (#260).
+      const label = w.name;
       ctx.fillStyle = w === player ? '#ffd60a' : player && w.ai && w.ai.retaliating === player ? PLAYER_DOT : 'rgba(255,255,255,0.85)';
       ctx.strokeText(label, x, ty);
       ctx.fillText(label, x, ty);
@@ -2536,6 +2638,17 @@
     mctx.lineWidth = 2 * DPR;
     mctx.strokeStyle = 'rgba(255,60,100,0.6)';
     mctx.stroke();
+    // Bots that use the network: a small yellow dot each, under the player's (#260).
+    mctx.fillStyle = NET_COLOR;
+    mctx.strokeStyle = 'rgba(0,0,0,0.7)';
+    mctx.lineWidth = DPR;
+    for (const w of game.worms) {
+      if (!w.ai || !w.ai.mimic || w.dead) continue;
+      mctx.beginPath();
+      mctx.arc(c + w.sx[0] * k, c + w.sy[0] * k, 3 * DPR, 0, TAU);
+      mctx.stroke();
+      mctx.fill();
+    }
     const p = game.player;
     if (p) {
       mctx.beginPath();
@@ -2629,9 +2742,6 @@
       }
     }
   }
-  // " ⚔️N" for a worm that has killed, '' for one that hasn't, after its name over its head (#126, #193).
-  // ⚔ in emoji form (U+FE0F): the plain glyph is tiny at name size and reads like "x2".
-  function killTag(w) { return w.kills ? ` \u2694\uFE0F${w.kills}` : ''; }
   // A leaderboard row (#193): rank, name, kills, score, in the columns the header names.
   function row(rank, w, me) {
     const kills = w.kills || 0;

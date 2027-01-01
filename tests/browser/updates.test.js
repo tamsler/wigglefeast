@@ -55,6 +55,7 @@ test('offline play and release updates', async (t) => {
     await page.waitFor(`document.getElementById('version').textContent`, 'version label offline');
     assert.equal(await versionLabel(page), `v${CURRENT}`);
     await page.startRun();
+    assert.ok(await page.eval('window.__game.worms.some((w) => w.ai && w.ai.mimic)'), 'with network bots (#260)'); // not how many: one may have just died
     await page.press('KeyP');
     await page.click('#endRun');
     server.setOnline(true);
