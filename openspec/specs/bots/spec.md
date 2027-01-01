@@ -471,3 +471,10 @@ A giant SHALL start with its whole body inside the arena, even when its full len
 #### Scenario: Giant at the start
 - **WHEN** a new world starts
 - **THEN** a giant is as thick as its mass calls for from the first moment, and the player's spawn point is not inside any giant's body
+
+### Requirement: Warning time
+How far a bot looks ahead along a heading SHALL grow in step with the normal speed of worms in its world, apart from the part that allows for its own size, so that faster worms don't leave bots less time to react.
+
+#### Scenario: The same warning at another speed
+- **WHEN** the same bot heads straight for a body in two worlds that differ only in how fast worms move and turn
+- **THEN** it first treats that heading as blocked about the same time before it would hit the body
