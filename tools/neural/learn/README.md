@@ -35,6 +35,8 @@ flowchart LR
   B --> C[Train the<br/>network]
   C --> D[Test it on<br/>unseen games]
   D --> E[(mind-data.js)]
+  E ~~~ space[ ]
+  style space fill:none,stroke:none
 ```
 
 **In the game,** ten times a second for every one of these bots:
@@ -45,6 +47,8 @@ flowchart LR
   F[See] --> G[Ask the<br/>network]
   G --> H[Check that<br/>it is safe]
   H --> I[Steer]
+  I ~~~ space[ ]
+  style space fill:none,stroke:none
 ```
 
 In the game the network only answers. It doesn't learn while you play.
@@ -152,6 +156,8 @@ flowchart LR
   C --> D[Find out how each<br/>weight added to<br/>the error]
   D --> E[Move every weight<br/>a little]
   E --> A
+  E ~~~ space[ ]
+  style space fill:none,stroke:none
 ```
 
 **An example** is a moment from a recorded game: the 292 numbers, how far the player had turned half a second later, and whether they were boosting. Nobody has to label anything, because the recording already holds the answers.
@@ -202,6 +208,8 @@ flowchart LR
   B --> C[Goal: a heading<br/>and a boost]
   C --> D[In a trap?<br/>Escape instead]
   D --> E[Steer: the safest<br/>way near the goal]
+  E ~~~ space[ ]
+  style space fill:none,stroke:none
 ```
 
 - **Escape instead:** if another worm circles the bot or is about to cut it off, bots that know how to escape do that and forget the goal.
