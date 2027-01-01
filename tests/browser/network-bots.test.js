@@ -20,6 +20,7 @@ async function arranged(difficulty, opts) {
     const g = window.__game, p = window.__player, R = g.R;
     const X = p.sx[0], Y = p.sy[0]; // the camera stays with the player
     const put = (w, x, y) => { const dx = x - w.sx[0], dy = y - w.sy[0]; w.sx = w.sx.map((v) => v + dx); w.sy = w.sy.map((v) => v + dy); w.updateBounds(); };
+    while (g.worms.filter((w) => w.ai).length < g.botTarget()) g.spawnBot(false); // in for any that died before the pause
     for (const w of g.worms) { w.mass = Math.min(w.mass, 200); w.r = 14; }
     const net = g.worms.filter((w) => w.ai && w.ai.mimic), rest = g.worms.filter((w) => w.ai && !w.ai.mimic);
     net.forEach((w, i) => put(w, Math.cos(i) * R * 0.7, Math.sin(i) * R * 0.7));

@@ -49,6 +49,8 @@ async function intoTheWall(page) {
 }
 async function exportTo(page, dir) {
   await page.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dir });
+  // The button is off until the run that just ended is saved, which a busy machine takes a moment for.
+  await page.waitFor(`!document.getElementById('exportRecordings').disabled`, 'the recording to be saved');
   await page.click('#exportRecordings');
   for (let i = 0; i < 150; i++) {
     await sleep(100);
