@@ -120,6 +120,8 @@ The bar was set before there were results:
 
 Anything else means **record more**, and so do fewer than 10 new runs or less than 60 minutes of new play. "Go on" means that building bots with it is worth trying, not that they will be good or fun.
 
+The first verdict came on 2026-12-31, from 23 new runs: **go on**. The heading loss was 14.1% lower, and sharp turns were 12.0 points better than a Hard bot. The network in version 1.41.0 was then trained in the same way on all runs, those included.
+
 ### How the network works
 
 Ten times per second of play, the network answers one question: *given what is around you, where will you be heading half a second from now, and are you boosting?*
@@ -151,6 +153,8 @@ What it can't know: your plans, what you remember from outside the window, and h
 | `judge.js` | Sorts old and new runs, tests on unseen ones and gives the verdict |
 | `train.js` | The command and the report |
 | `ship.js` | Puts a trained network into the game |
+| [`mind.js`](../../mind.js) | The same seeing and answering in the game, for the bots. A test checks that both agree |
+| [`learn/`](learn/README.md) | An introduction to neural networks, with a small one to run |
 | `pool.js`, `random.js` | Several processor cores at once, and repeatable random numbers |
 
 Choices worth knowing:

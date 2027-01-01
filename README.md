@@ -20,6 +20,8 @@ A single-player snake-style .io game you can play offline. Eat, grow, and outsma
 - **Hold click / Space / W / ↑**: boost (burns mass, drops food behind you); boosting worms show double arrows in front of their head, and a **BOOST** badge shows next to your score
 - **A / D or ← / →**: keyboard steering
 - **P / Esc**: pause
+- **V**: switch between the top view and the **eye view**, which shows the arena in 3D from your worm's head, with mirrors to see behind you (needs a keyboard and WebGL 2; every run starts in the top view)
+- **M**: sound on or off
 - **Touch**: drag to steer; hold the boost button (bottom right) or add a second finger to boost; the pause button is top right, beside the leaderboard
 
 Run into another worm's body and you die. Make others run into yours and eat what they leave behind.
@@ -29,24 +31,25 @@ Head-on collisions are won by the bigger worm. The red ring is the arena edge. B
 
 **Power-ups:** 🧲 magnet (blue and red waves ripple forward from the worm's head as far as it pulls food) · x2 / x5 / x10 food multiplier (arena food only, not what worms drop; x10 is the rarest) · ⚡ free boost + speed · 🔭 zoom out · 🌀 tight turns (16s each).
 
-**Special food:** nova crystals (+25), nebula diamonds (+50) and plasma spheres (+100) turn up at random, about 5 at a time in a 30-bot arena (more in bigger ones). Most are crystals; plasma spheres are the rarest (about 1 in 10). Each lasts 20 seconds, blinks for its last 4 and then vanishes if nobody has eaten it. They look the same in every food theme, the magnet pulls them in like food, and x2 / x5 don't apply to them. Bots go for them too.
+**Special food:** nova crystals (+25), nebula diamonds (+50) and plasma spheres (+100) turn up at random, about 5 at a time in a 30-bot arena (more in bigger ones). Most are crystals; plasma spheres are the rarest (about 1 in 10). Each lasts 20 seconds, blinks for its last 4 and then vanishes if nobody has eaten it. They look the same in every food theme, the magnet pulls them in like food, and the food multipliers don't apply to them. Bots go for them too.
 
 ## On screen
 
 - **Score and rank** (bottom left), and the **leaderboard** (top right): the top 10, plus your own place if you're not in it.
 - **Power-up badges** sit next to the minimap; a badge's ring drains as time runs out, and it blinks in the last 3 seconds.
-- **Minimap** (top left): a density map that shades where other worms are crowded across the whole arena, without marking any single worm. You're the red-orange dot, and network bots are small yellow ones.
-- **Names:** a bot that's coming after you for cutting it off has its name in red-orange. The leaderboard shows everyone's kills.
+- **Minimap** (top left): a density map that shades where other worms are crowded across the whole arena. Only you (the red-orange dot) and network bots (small yellow dots) are marked.
+- **Names:** a bot that's coming after you for cutting it off has its name in red-orange. You can hide the bots' names in Settings. The leaderboard shows everyone's kills.
 - **Network bots** have a nerve in their skin, in the skin's own colour, which fans out into the head and has signals of light running down it (Low graphics shows it without the signals).
 - **Messages** pop up for your kills, your power-ups, and when the #1 worm is taken down. After you die, the camera follows the worm that was on top until you play again (or until that worm dies).
 
 ## Menu
 
-- **Name** and **skin**: 24 skins in eight finishes (stripes, gradients, neon, metallic, spots, scales, galaxy and pulse).
+- **Name** and **skin**: 24 skins in eight finishes (stripes, gradients, neon, metallic, spots, scales, galaxy and pulse), and six more that you unlock with achievements.
 - **Bots** (5–150, default 30), **mode** and **difficulty** (easy, normal, hard). Changing any of them starts a new world.
 - **Mode:** **Classic** is the open-ended game. **Timed** is a 5-minute match: the biggest worm when the clock runs out wins, and the result screen shows your final rank. If you die first, the match is over. **Survival** has no end: every minute is a new level, with more bots (10% more per level, up to double) and tougher bots spawning in. Your score is how long you last. Timed and Survival always start in a fresh world where every bot starts small (Classic keeps its starting giants), and their clock stops while the game is paused.
 - **Food:** pick how food looks: Classic dots, Halloween, Christmas, Snacks or Tech. **Auto** (the default) uses Halloween from 15–31 October, Christmas from 1–26 December and Classic otherwise. Themes only change how food looks.
-- **Stats & high scores** (see Saving below).
+- **Stats & high scores** (see Saving below), with your progress on the 14 **achievements**.
+- **Settings** (also on the pause screen): graphics quality (**Low** is faster on older phones), bot names, volumes, recording your games, and showing the first-run tips again.
 
 ## Bots and difficulty
 
@@ -58,7 +61,7 @@ Hard bots also **learn how you escape a cut-off**, across games: whether you usu
 
 Bots that read other worms (some on Normal, all on Hard) keep their distance from a worm they just saw kill, and hold a grudge against one that tried to cut them off: they come after it if they can (never more than two at once), or keep away if it's too big. That includes you: cut a bot off and it may come after you for a while.
 
-**Network bots:** on Normal and Hard, one in five bots doesn't follow rules but steers with a small neural network, trained on recorded games of the game's author. It decides where to go and when to boost; the checks against running into things stay in charge. Part of the time they make sure they could still turn round, so they aren't easy to trap, but it can be done. The network is part of the game and doesn't change or learn while you play. [How a neural network plays this game](tools/neural/learn/README.md) explains it to anyone who wants to learn about neural networks; [tools/neural/README.md](tools/neural/README.md) is the guide to training one on your own games.
+**Network bots:** on Normal and Hard, one in five bots doesn't follow rules but steers with a small neural network, trained on recorded games of the game's author. It decides where to go and when to boost; the checks against running into things stay in charge. Network bots don't use the hunting tactics above, hold grudges or learn your habits, but they dodge cut-offs and work their way out of circles like other bots on their level. Part of the time they make sure they could still turn round, so they aren't easy to trap, but it can be done. The network is part of the game and doesn't change or learn while you play. [How a neural network plays this game](tools/neural/learn/README.md) explains it to anyone who wants to learn about neural networks; [tools/neural/README.md](tools/neural/README.md) is the guide to training one on your own games.
 
 Bots only use what you could see on screen, never your steering input, and treat you like any other worm.
 
@@ -89,15 +92,16 @@ Storage keys: `wormarena.world`, `wormarena.profile`, `wormarena.settings`, `wor
 - `audio.js`: sound effects and music, generated with Web Audio.
 - `index.html`, `style.css`: page and UI.
 - `manifest.webmanifest`, `sw.js`, `icons/`: installable app + offline support and release versioning.
-- `tools/`: `balance.js` (headless balance report), `coil.js` (measures how bots escape a coil), `make-icons.js` (draws the app icons) and `neural/` (checks recordings and trains a network on them; see its [guide](tools/neural/README.md)). Not shipped with the game.
+- `tools/`: `balance.js` (headless balance report), `coil.js` (measures how bots escape a coil), `make-icons.js` (draws the app icons) and `neural/` (checks recordings and trains a network on them, see its [guide](tools/neural/README.md), and [explains neural networks](tools/neural/learn/README.md) with a small one to run). Not shipped with the game.
 - `tests/`: engine and browser tests (see Tests).
 - `openspec/`: specs and change plans (see Planning).
+- `AGENTS.md`: how we work on the game, for people and AI tools.
 
 ## Releasing
 
 `main` is protected: every change lands through a pull request, and the **Tests** and **Release version bumped** checks (the *Tests* and *Version check* workflows) must pass before it can merge. Merging to `main` deploys to GitHub Pages, but installed copies only pick up a release whose version changed:
 
-1. Bump `VERSION` at the top of `sw.js` (e.g. `'1.1.0'` → `'1.2.0'`) in the same PR as the change. The **Version check** on the PR fails with "Bump VERSION in sw.js" if you change a game file without doing this. Changes to top-level Markdown files, `LICENSE`, `openspec/`, `.github/`, `.claude/`, `tests/` and `tools/` don't need a bump.
+1. Bump `VERSION` at the top of `sw.js` (e.g. `'1.1.0'` → `'1.2.0'`) in the same PR as the change. The **Version check** on the PR fails with "Bump VERSION in sw.js" if you change a game file without doing this. Changes to top-level Markdown files, `LICENSE`, `.gitignore`, `openspec/`, `.github/`, `.claude/`, `tests/` and `tools/` don't need a bump.
 2. Merge. The **Tag release** workflow tags the commit `v<VERSION>` and publishes a [GitHub Release](https://github.com/tamsler/wigglefeast/releases) with notes generated from the merged PRs (versions with a suffix like `1.2.0-beta.1` are marked pre-release). Players get the new release downloaded in the background and see an **Update available → Reload** banner (never mid-run). Ignoring it is fine; it takes over on the next launch.
 3. Never reuse or lower a version: the PR check rejects a version that already has a tag or isn't higher than the one on `main` (SemVer order, so `1.6.0-beta.1` < `1.6.0`). To roll back, publish the old code under a **higher** version.
 
@@ -119,13 +123,15 @@ No dependencies: Node 22+ and Google Chrome (set `CHROME_PATH` if it isn't in th
 
 CI splits the files into five parallel shards balanced by duration: `node tests/shard.js 2/5` runs shard 2 locally. Every file runs in exactly one shard, and a new file needs no setup. Add a slow one to `SECONDS` in `tests/shard.js` to keep the shards even.
 
-- The engine tests run headlessly. `tests/simulation.test.js` runs whole worlds on every difficulty and at 150 bots. `tests/engine.test.js` covers save round trips and save validation, growth and shedding, food and power-ups. `tests/bots.test.js` tests each bot tactic in a hand-built scene, `tests/habits.test.js` learning the player's habits, and `tests/coil.test.js` coil escape. `tests/exact.test.js` checks the engine's own maths and `tests/recorder.test.js` recordings and their replay. `tests/neural.test.js` covers training on recordings, and `tests/mind.test.js` network bots. Shared helpers are in `tests/helpers/engine.js`.
+- The engine tests run headlessly. `tests/simulation.test.js` runs whole worlds on every difficulty and at 150 bots. `tests/engine.test.js` covers save round trips and save validation, growth and shedding, food and power-ups. `tests/bots.test.js` tests each bot tactic in a hand-built scene, `tests/habits.test.js` learning the player's habits, and `tests/coil.test.js` coil escape. `tests/exact.test.js` checks the engine's own maths and `tests/recorder.test.js` recordings and their replay. `tests/neural.test.js` covers training on recordings, `tests/mind.test.js` network bots, and `tests/learn.test.js` the small example network. Shared helpers are in `tests/helpers/engine.js`.
 - `tests/browser/` drives headless Chrome through the DevTools protocol:
   - imports and stored-data safety, and one window at a time
   - real keyboard, mouse and touch input, and boosting
   - menu and HUD layout on short screens, power-ups and their badges
-  - skins, food themes, branding, difficulty and bot-count settings
-  - the minimap, name tags and massive worms
+  - skins, food themes, branding, game modes, difficulty and bot count
+  - the Settings screen, sound, first-run tips and achievements
+  - the minimap, name tags, massive worms and how network bots look
+  - the eye view
   - frame times at up to 150 bots
   - offline play and the release update flow
   - recording runs, and that worlds play out identically in Chrome and in Node

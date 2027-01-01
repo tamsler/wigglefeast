@@ -33,9 +33,10 @@ Learning to copy someone from examples is called **imitation learning**. Most of
 flowchart LR
   A[Play and<br/>record] --> B[Replay and take<br/>examples]
   B --> C[Train the<br/>network]
-  C --> D[Test it on<br/>unseen games]
-  D --> E[(mind-data.js)]
-  E ~~~ space[ ]
+  C --> D[Test on<br/>unseen games]
+  D --> E[Train again<br/>on all games]
+  E --> F[(mind-data.js)]
+  F ~~~ space[ ]
   style space fill:none,stroke:none
 ```
 
@@ -55,7 +56,7 @@ In the game the network only answers. It doesn't learn while you play.
 
 ## 2. One neuron
 
-A network is built from one simple part, used many times. A **neuron** multiplies each input by a **weight**, adds everything up, adds one more number called the **bias**, and passes the result on if it is above zero.
+A network is built from one simple part, used many times. A **neuron** multiplies each input by a **weight**, adds everything up, adds one more number called the **bias**, and has a result to pass on. In most neurons, a result below zero is replaced by 0 first.
 
 ![Three inputs are multiplied by weights, added up with a bias, and passed on because the sum is above zero](one-neuron.svg)
 
@@ -70,10 +71,12 @@ In code:
 ```js
 let sum = bias;
 for (let i = 0; i < inputs.length; i++) sum += inputs[i] * weights[i];
-const output = Math.max(0, sum); // this step is called ReLU
+const output = Math.max(0, sum); // this step is the activation, here one called ReLU
 ```
 
-The last line looks harmless but is essential. Without it, any number of layers could be replaced by a single one, and the network could only learn simple, straight-line relations.
+Only the neurons at the very end of a network skip the last line: their results may be negative.
+
+That line looks harmless but is essential. Without it, any number of layers could be replaced by a single one, and the network could only learn simple, straight-line relations.
 
 ## 3. Turning the game into numbers
 
@@ -83,7 +86,7 @@ Here, the world is described in **32 directions** around the worm's head, starti
 
 ![A bot heading up, a bigger worm crossing ahead of it, and big food on its right. Lines in 32 directions show which ones meet a body](what-the-bot-sees.svg)
 
-Each direction gets nine numbers:
+The lines show one of these numbers, how near a body is. Each direction gets nine in all:
 
 | Numbers | What they say |
 |---|---|
@@ -130,7 +133,7 @@ That is tiny. The language models behind chat assistants have billions of weight
 
 The 16 outputs are plain scores, such as 2.1 or −0.7. Two small functions turn them into chances:
 
-- **Softmax** for the first 15, one for each possible turn. It makes them all positive, and they add up to 100%.
+- **Softmax** for the first 15. Each stands for a range of turns: "103°" means anything from 80° to 126°. The ranges are narrower around straight ahead, where small differences matter. Softmax makes the scores positive, and they add up to 100%.
 - **Sigmoid** for the last one. It squeezes a single number to between 0% and 100%: the chance of boosting.
 
 This is what the real network of version 1.41.0 answers for the picture in section 3, with a bigger worm crossing ahead and food on the right:
@@ -141,7 +144,7 @@ It is quite sure not to go straight, and prefers the right, where the food is. T
 
 **Why 15 chances and not one angle?** Because two opposite answers can both be good. In front of an obstacle, people go left or right, but never straight on. A network that gives a single angle learns the average of the two, which leads right into the obstacle.
 
-The same trap waits when the chances become one heading. Averaging all of them here gives 40° to the right. So the bot first picks the likelier side, and then averages only the turns on that side and those close to straight ahead. That gives 77° to the right, well clear of the other worm.
+The same trap waits when the chances become one heading. Averaging all 15 turns here gives 40° to the right. That way is still free, but it is where the other worm is going. So the bot first picks the likelier side, and then averages only the turns on that side and those close to straight ahead. That gives 77° to the right, away from its path.
 
 The code is in `answer` and `pickTurn` in [mind.js](../../../mind.js).
 
@@ -160,17 +163,19 @@ flowchart LR
   style space fill:none,stroke:none
 ```
 
-**An example** is a moment from a recorded game: the 292 numbers, how far the player had turned half a second later, and whether they were boosting. Nobody has to label anything, because the recording already holds the answers.
+**An example** is a moment from a recorded game: the 292 numbers, which of the 15 ranges the player's turn half a second later fell into, and whether they were boosting. Nobody has to label anything, because the recording already holds the answers.
 
-**The loss** says how wrong an answer was: `−ln(chance given to what really happened)`. Take the chart above:
+**The loss** says how wrong an answer was: `−ln(chance given to what really happened)`. (`ln` is the natural logarithm.) Take the chart above:
 
-- The player turned 103° right, which had a chance of 34%: the loss is 1.07.
-- The player turned 103° left, which had a chance of 10%: the loss is 2.32.
-- If it had given the right turn 100%, the loss would be 0.
+- The player turned 103° right, which had a chance of 34.2%: the loss is 1.07.
+- The player turned 103° left, which had a chance of 9.8%: the loss is 2.32.
+- If it had given the turn that happened 100%, the loss would be 0.
+
+The boost has a loss of its own, worked out the same way, and the two are added.
 
 **Finding out which weights are to blame** is called **backpropagation**. It starts at the outputs, where the error is simple: the chance the network gave, minus the chance it should have given. From there it goes back layer by layer, and each neuron gets its share of the blame through the weights it was used with.
 
-**Moving the weights a little** against their error is called **gradient descent**. How far they move is the **learning rate**. If it is too small, learning takes forever. If it is too large, the network jumps around and never settles.
+**Moving the weights a little** against their error is called **gradient descent**. How far they move is the **learning rate**. If it is too small, learning takes forever. If it is too large, the steps overshoot and can break the network for good. You can see that happen in section 9.
 
 The real training adds a few improvements: it adjusts the weights after every 64 examples instead of each one, gives every weight its own step size (a method called Adam), and keeps weights from growing without need. Every example is also used a second time, mirrored left to right, which doubles the data for free.
 
@@ -178,13 +183,17 @@ The real training adds a few improvements: it adjusts the weights after every 64
 
 With too much training, a network begins to remember single moments instead of habits. It gets better on the games it has seen and worse on all others. This is called **overfitting**.
 
-The cure is to hold back some games, test on them after every pass, and stop when they no longer improve. It has to be **whole games**: two moments a tenth of a second apart are nearly the same, so splitting single moments would put almost the same example on both sides.
+The cure is to hold back some games, check the network on them after every **pass** (one round through all the examples), and stop when it no longer gets better on them.
 
-The code is in [network.js](../network.js): `forward` answers, `learnFrom` finds the blame, and `train` repeats it. It is plain JavaScript with no libraries. Training takes about a minute for an hour of play.
+These can't be the games for the final test. Choosing when to stop already uses them, so the result on them looks better than it is. You need three groups: games to **learn from**, games to decide **when to stop**, and games for the **test**, used only at the end.
+
+And it has to be **whole games**: two moments a tenth of a second apart are nearly the same, so splitting single moments would put almost the same example on both sides.
+
+The code is in [network.js](../network.js): `forward` answers, `learnFrom` finds the blame, and `train` repeats it. Splitting the games and deciding when to stop is in [judge.js](../judge.js). It is plain JavaScript with no libraries. Training takes about a minute for an hour of play.
 
 ## 7. Is it any good?
 
-"76% right" means nothing by itself. You need something to compare it with, called a **baseline**. This network was tested on 23 games it had never seen, about 63 minutes of play:
+"76% right" means nothing by itself. You need something to compare it with, called a **baseline**. Here, networks were trained on some of the games and tested on others they had never seen: 23 games, about 63 minutes of play.
 
 | Question | Baseline | Network |
 |---|---|---|
@@ -192,9 +201,13 @@ The code is in [network.js](../network.js): `forward` answers, `learnFrom` finds
 | How wrong are the chances for the next heading? (loss, lower is better) | Only knowing how often each turn happens: 2.457 | **2.110** |
 | Does the player boost? | Always giving the usual answer: 74% | **77%** |
 
+A sharp turn is one of more than about 30° within half a second. The side was taken from the average direction of all 15 chances, which is slightly different from how the bots pick it.
+
 So it learned a lot about turning and very little about boosting. Without the baseline, 77% would have looked like a success.
 
 Two rules kept the test honest. What counts as good enough was fixed **before** there were results. And only games recorded **after** the network was designed counted, because its design had been chosen by what worked on the older ones.
+
+After the test, the networks in the game were trained once more in the same way, this time on **all** games, because more examples help. That is common, but remember what it means: the numbers above belong to the method, not to this exact network, which has now seen the test games too.
 
 The [guide](../README.md#the-verdict) has the details.
 
@@ -232,6 +245,7 @@ node tools/neural/learn/tiny-network.js
 A worm in a corridor sees three numbers: how near the wall is to its left, ahead and to its right. An imaginary player goes straight while the way is clear, and otherwise turns to the side with more room. The network is never told this rule. It only sees 2,000 examples of it.
 
 ```
+Always answering "straight": 49.8% right
 Before training: 17.1% right on unseen examples
 Pass  1: loss 0.428, 92.9% right
 ...
@@ -244,28 +258,35 @@ Wall:  left  ahead  right   ->  left  straight  right
        0.5    0.9    0.5     ->  89%     0%      11%      left
 ```
 
-In the last line both sides are equally far away, so there is no right answer. It still says 89% left: a network can sound sure of itself without a good reason.
+The first line is the baseline: about half of the examples are "straight", so a network has to do much better than 50% to have learned anything.
+
+In the last row, both sides are equally far away. The examples never showed an exact tie, yet the network says 89% left: it can sound sure of itself without a good reason.
 
 ### Read it in this order
 
 1. `player` and `makeExamples`: where the examples come from
 2. `createNetwork`: random weights
-3. `answer`: section 2 of this page, once for each neuron
+3. `answer`: section 2 of this page for every neuron, then softmax
 4. `learn`: the blame and the small steps from section 6
 5. `run`: repeat, and test on unseen examples
 
 ### Then change something
 
-Call `run` with other settings and see what happens:
+Add a setting to the command and see what happens:
+
+```sh
+node tools/neural/learn/tiny-network.js hidden=1
+```
 
 | Try | What happens |
 |---|---|
-| `hidden: 1` | About 50% right. One neuron can't hold this rule |
-| `count: 20` | 60 to 80% right. Too few examples to find the pattern |
-| `rate: 2` | 25 to 50% right. The steps are so large that it never settles |
-| `hidden: 32` | Hardly better than 8. Bigger isn't always better |
+| `hidden=1` | About 50% right: no better than always answering "straight", which is all it does. One neuron is too few for this rule |
+| `count=20` | About 80% right. Too few examples to find the whole pattern |
+| `rate=2` | 50% right, and the loss hardly changes. The first steps are so large that the sum in every hidden neuron ends up below 0. They all pass on 0, nothing flows back through them, and they never learn again. These are called **dead neurons** |
+| `hidden=32` | Hardly better than 8. Bigger isn't always better |
+| `seed=2` | Other random weights and examples, so slightly different results. With few neurons or examples, luck matters a lot |
 
-After that, try a new rule for `player`, or a fourth input, such as food.
+After that, change the code. Try a new rule in `player`. Or add a fourth input, such as food: set `INPUTS` to 4, use the new number in `player`, and add a fourth number to each of the four rows at the end of the file.
 
 ### From here to a real project
 
@@ -281,7 +302,8 @@ To train on your own games, record them in this game and follow the [guide](../R
 
 ## 10. What it can't do
 
-- **It has no memory.** It sees one moment, so it can't know how fast another worm is going or whether it is boosting.
+- **It has no memory.** It sees one moment, so it can't tell how fast another worm is going.
+- **It misses what nobody gave it.** A player can see that another worm is boosting. None of the 292 numbers says so, so the network doesn't know.
 - **It has no plan.** It doesn't pick a target or prepare an attack over several seconds.
 - **It only knows what it was shown.** It copies the player's bad habits along with the good ones.
 - **It can't explain itself.** You can see which answer it gives, but not why in words.
@@ -292,12 +314,17 @@ Ways around these limits include giving it several moments at once, using a kind
 
 | Word | Meaning |
 |---|---|
-| **Neuron** | Multiplies its inputs by weights, adds them up and passes the result on |
+| **Neuron** | Multiplies its inputs by weights, adds them up with its bias and passes the result on |
 | **Weight** | How much an input matters, and in which direction |
 | **Bias** | A number a neuron always adds, whatever the inputs are |
 | **Layer** | A group of neurons that all look at the same inputs |
-| **ReLU** | Passes positive numbers on and turns negative ones into 0 |
-| **Softmax** | Turns scores into chances that add up to 100% |
+| **Hidden layer** | A layer between the inputs and the outputs |
+| **Activation** | What a neuron does to its sum before passing it on |
+| **ReLU** | The activation used here: negative numbers become 0. The output layer doesn't use it |
+| **Softmax** | Turns several scores into chances that add up to 100% |
+| **Sigmoid** | Turns one score into a chance between 0% and 100% |
+| **Example** | One moment to learn from: what was seen, and what was done |
+| **Pass** | Going through all examples once |
 | **Loss** | How wrong an answer was. Training makes it smaller |
 | **Backpropagation** | Working out, from the outputs back, how much each weight added to the error |
 | **Gradient descent** | Moving every weight a little in the direction that makes the loss smaller |
