@@ -2083,7 +2083,7 @@
       branch(twigs, cells, sx[i], sy[i], ex, ey);
       const behind = (((tip - i) % gap) + gap) % gap;
       if (lowGfx || behind >= run) continue;
-      const level = lit[Math.floor((behind / run) * SIGNAL_LEVELS)] ||= [new Path2D(), new Path2D()];
+      const at = Math.floor((behind / run) * SIGNAL_LEVELS), level = lit[at] || (lit[at] = [new Path2D(), new Path2D()]);
       branch(level[0], level[1], sx[i], sy[i], ex, ey);
     }
     // The threads: curves that leave the implant along the body and spread out in the head.
