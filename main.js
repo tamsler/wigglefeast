@@ -1953,11 +1953,12 @@
   });
 
   // Arrow keys in the eye view (#225): radians per second at first and at full speed, and the
-  // seconds of holding it takes to get there.
+  // seconds of holding it takes to get there. These and the other turn rates below are for the speed on
+  // easy: the world's pace multiplies them, so turns are as tight on every level (#265).
   const KEY_TURN = { slow: 0.9, fast: 4.2, ramp: 0.6 };
   let keyHeld = 0;
   function applyInput(dt) {
-    const p = game.player;
+    const p = game.player, pace = game.pace;
     if (!p) return;
     if (input.left || input.right) {
       if (input.useMouse) input.keyAngle = p.angle;
@@ -1967,8 +1968,8 @@
         // slowly and speeds up, so a tap is a fine adjustment.
         keyHeld += dt;
         const k = Math.min(1, keyHeld / KEY_TURN.ramp);
-        input.keyAngle = p.angle + (input.right - input.left) * (KEY_TURN.slow + (KEY_TURN.fast - KEY_TURN.slow) * k * k) * dt;
-      } else input.keyAngle += (input.right - input.left) * 4.2 * dt;
+        input.keyAngle = p.angle + (input.right - input.left) * (KEY_TURN.slow + (KEY_TURN.fast - KEY_TURN.slow) * k * k) * pace * dt;
+      } else input.keyAngle += (input.right - input.left) * 4.2 * pace * dt;
     } else keyHeld = 0;
     if (input.useMouse && eyeOn) {
       // Eye view: the pointer is a steering wheel. Left or right of the middle turns that way,
@@ -1977,7 +1978,7 @@
       // A turn rate, not an angle, so it is gentle near the middle at any frame rate; the
       // engine still caps it at the worm's own turn rate.
       const s = Math.abs(off) < 6 ? 0 : Math.max(-1, Math.min(1, off / (W * 0.3)));
-      p.targetAngle = p.angle + s * KEY_TURN.fast * dt;
+      p.targetAngle = p.angle + s * KEY_TURN.fast * pace * dt;
     } else if (input.useMouse) {
       const sx = (p.x - cam.x) * cam.z + W / 2, sy = (p.y - cam.y) * cam.z + H / 2;
       const dx = input.mx - sx, dy = input.my - sy;

@@ -86,7 +86,7 @@
     // from which they boost.
     MIMIC_SHARE: { easy: 0, normal: 0.2, hard: 0.2 }, MIMIC_CARE: { easy: 0, normal: 0.4, hard: 0.6 }, MIMIC_ROOM: 0.3,
     MIMIC_WEIGHT: 1.5, MIMIC_BOOST: 0.5,
-    BASE_SPEED: 230,
+    BASE_SPEED: 230, // units per second on easy; a level's pace multiplies it (#265)
     BOOST_MULT: 2.1,
     BOOST_COST_BASE: 1.5, // boosting costs BASE + SHARE of mass per second, at most MAX; 60% of it drops as food (#125, #204)
     BOOST_COST_SHARE: 0.0025,
@@ -282,7 +282,7 @@
   const TACTICS = ['predict', 'anticipate', 'evade', 'headOn', 'scavenge', 'trap', 'pin', 'coil', 'flank', 'read', 'learn', 'escape', 'shadow'];
   const tactics = (shares) => Object.fromEntries(TACTICS.map((k) => [k, shares[k] || 0]));
 
-  // Per difficulty (#16). skill: look-ahead, reaction time and steering precision.
+  // Per difficulty (#16). pace: how fast worms move and turn, 1 is as on easy (#265). skill: look-ahead, reaction time and steering precision.
   // aggro: how often and how far a bot hunts. preyRatio: it hunts worms lighter than this
   // times its own mass. bigShare: share of the bots in a new world that start large, at
   // up to bigMax mass; the rest start small. giantMax: the top of the starting giants' mass (#204). tactics: share of bots that know each tactic.
@@ -292,14 +292,14 @@
   // escape: steer clear of every cutter, not only the nearest (1/0); reach: before boosting, check the
   // turn a boost would really take (1/0, #149). 1 (or 8 heads) is off.
   const DIFFICULTY = {
-    easy: { skill: [0.12, 0.45], aggro: [0.0, 0.35], preyRatio: 1, bigShare: 0.1, bigMax: 1200, giantMax: 35000, tactics: tactics({}) },
+    easy: { pace: 1, skill: [0.12, 0.45], aggro: [0.0, 0.35], preyRatio: 1, bigShare: 0.1, bigMax: 1200, giantMax: 35000, tactics: tactics({}) },
     normal: {
-      skill: [0.35, 0.8], aggro: [0.1, 0.65], preyRatio: 1.3, bigShare: 0.15, bigMax: 2000, giantMax: 55000,
+      pace: 1.15, skill: [0.35, 0.8], aggro: [0.1, 0.65], preyRatio: 1.3, bigShare: 0.15, bigMax: 2000, giantMax: 55000,
       tactics: tactics({ predict: 0.5, anticipate: 0.3, evade: 0.3, headOn: 0.2, scavenge: 0.3, read: 0.2 }),
     },
     // Hard is what was Expert until there were three levels (#177); the old Hard is gone.
     hard: {
-      skill: [0.85, 1.0], aggro: [0.6, 1.0], preyRatio: 2, bigShare: 0.35, bigMax: 5000, giantMax: 80000,
+      pace: 1.25, skill: [0.85, 1.0], aggro: [0.6, 1.0], preyRatio: 2, bigShare: 0.35, bigMax: 5000, giantMax: 80000,
       tactics: tactics(Object.fromEntries(TACTICS.map((k) => [k, 1]))),
       sharp: { think: 0.7, look: 1.25, dense: 1, headings: 1.3, sense: 1.4, heads: 12, escape: 1, reach: 1 },
     },
@@ -499,7 +499,8 @@
       this.targetAngle = o.targetAngle !== undefined ? o.targetAngle : o.angle;
       this.wantBoost = false;
       this.boosting = false;
-      this.speed = CFG.BASE_SPEED;
+      this.pace = o.pace || 1; // its world's: speed and turn rate are multiplied by it (#265); not saved
+      this.speed = CFG.BASE_SPEED * this.pace;
       this.turnRate = 0; // observed heading change per second, smoothed; what bots predict with (#78)
       this.dead = false;
       this.kills = o.kills || 0;
@@ -554,7 +555,7 @@
       const r = (this.r = radiusFor(this.mass));
       const sp = spacingFor(r);
 
-      const maxTurn = turnRateFor(r) * dt * (this.boosting ? 0.85 : 1) * (pw.turn > 0 ? CFG.TURN_POWER_MULT : 1);
+      const maxTurn = turnRateFor(r) * this.pace * dt * (this.boosting ? 0.85 : 1) * (pw.turn > 0 ? CFG.TURN_POWER_MULT : 1);
       const turn = clamp(angleDiff(this.angle, this.targetAngle), -maxTurn, maxTurn);
       this.angle += turn;
       if (dt > 0) this.turnRate += (turn / dt - this.turnRate) * Math.min(1, dt / 0.3);
@@ -571,7 +572,7 @@
           this.dropAcc += drain * 0.6;
         }
       }
-      const speed = (this.speed = CFG.BASE_SPEED * (pw.speed > 0 ? 1.25 : 1) * (this.boosting ? CFG.BOOST_MULT : 1));
+      const speed = (this.speed = CFG.BASE_SPEED * this.pace * (pw.speed > 0 ? 1.25 : 1) * (this.boosting ? CFG.BOOST_MULT : 1));
 
       const sx = this.sx, sy = this.sy;
       sx[0] += Exact.cos(this.angle) * speed * dt;
@@ -684,8 +685,8 @@
   // then goes straight: Worm.update has no turning momentum. reachPath gives the shape of that
   // move toward heading a, at normal speed or boosting; reachAt(p, s) the point s along it.
   function reachPath(w, a, boosted) {
-    const v = CFG.BASE_SPEED * (w.pw.speed > 0 ? 1.25 : 1) * (boosted ? CFG.BOOST_MULT : 1);
-    const om = turnRateFor(w.r) * (boosted ? 0.85 : 1) * (w.pw.turn > 0 ? CFG.TURN_POWER_MULT : 1);
+    const v = CFG.BASE_SPEED * w.pace * (w.pw.speed > 0 ? 1.25 : 1) * (boosted ? CFG.BOOST_MULT : 1);
+    const om = turnRateFor(w.r) * w.pace * (boosted ? 0.85 : 1) * (w.pw.turn > 0 ? CFG.TURN_POWER_MULT : 1);
     const a0 = w.angle, d = angleDiff(a0, a), k = (Math.sign(d) || 1) * (v / om); // signed turn radius
     const hx = w.sx[0], hy = w.sy[0];
     return {
@@ -746,7 +747,7 @@
       const l = lead + Exact.hypot(o.sx[0] - hx, o.sy[0] - hy) * 0.6 * fast;
       return { x: o.sx[0] + Exact.cos(o.angle) * l, y: o.sy[0] + Exact.sin(o.angle) * l, a: o.angle };
     }
-    const sp = Math.max(w.speed, CFG.BASE_SPEED);
+    const sp = Math.max(w.speed, CFG.BASE_SPEED * w.pace);
     let t = Exact.hypot(o.sx[0] - hx, o.sy[0] - hy) / sp, p = null;
     for (let i = 0; i < 3; i++) {
       p = predictHead(o, Math.min(t, 2), o.speed * fast);
@@ -931,8 +932,8 @@
       w, g, ai, skill, r, diff, sharp, knows, hx, hy,
       sense: sharp ? sharp.sense : 1,
       edge2: edge * edge,
-      L: (80 + 240 * skill) * (w.boosting ? 1.6 : 1) * (sharp ? sharp.look : 1) + r * 3, // look-ahead
-      mySpeed: Math.max(w.speed, CFG.BASE_SPEED),
+      L: (80 + 240 * skill) * w.pace * (w.boosting ? 1.6 : 1) * (sharp ? sharp.look : 1) + r * 3, // look-ahead: as much time on every level (#265)
+      mySpeed: Math.max(w.speed, CFG.BASE_SPEED * w.pace),
       ca: Exact.cos(w.angle), sa: Exact.sin(w.angle),
       FR: 200 + 300 * skill, // food range
       anticipate: knows('anticipate'), evade: knows('evade'), headOn: knows('headOn'), escape: knows('escape'), read: knows('read'),
@@ -1552,6 +1553,8 @@
       this.settings = Object.assign({ botCount: 30, difficulty: 'normal' }, settings);
       this.settings.difficulty = difficultyOf(this.settings.difficulty) || 'normal'; // old names (#177)
       this.settings.mode = modeOf(this.settings.mode); // saves from before modes (#12)
+      // Set once: tools switch the level for a moment to have a bot think as on another one (#265).
+      this.pace = DIFFICULTY[this.settings.difficulty].pace;
       const bc = this.settings.botCount;
       this.R = arenaRadius(bc);
       const area = Math.PI * this.R * this.R;
@@ -1662,7 +1665,7 @@
           angle: d.angle, targetAngle: d.targetAngle, kills: d.kills, eaten: d.eaten, dropAcc: d.dropAcc,
           shield: d.shield, pw: d.pw, time: d.born, peak: d.peak,
           ai: d.ai ? { skill: d.ai.skill, aggro: d.ai.aggro, interval: d.ai.interval, wx: d.ai.wx, wy: d.ai.wy, prey: d.ai.prey, huntUntil: d.ai.huntUntil, ...(d.ai.mimic ? { mimic: true } : {}) } : null,
-          sx: d.sx.slice(), sy: d.sy.slice(), worldR: this.R, rng: this.rng,
+          sx: d.sx.slice(), sy: d.sy.slice(), worldR: this.R, pace: this.pace, rng: this.rng,
         });
         byId.set(w.id, w);
         this.worms.push(w);
@@ -1754,6 +1757,7 @@
         y: p.y,
         angle: Exact.atan2(-p.y, -p.x) + rand(this.rng, -1.2, 1.2),
         worldR: this.R,
+        pace: this.pace,
         time: this.time,
         ai: { skill, aggro: Math.min(1, rand(this.rng, d.aggro[0], d.aggro[1]) + tough), interval: 0.32 - 0.22 * skill, wx: wp.x, wy: wp.y, prey: null, huntUntil: 0 },
       });
@@ -1787,6 +1791,7 @@
         y: p.y,
         angle: Exact.atan2(-p.y, -p.x),
         worldR: this.R,
+        pace: this.pace,
         time: this.time,
         shield: CFG.SPAWN_SHIELD,
         isPlayer: true,

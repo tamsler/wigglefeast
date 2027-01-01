@@ -98,8 +98,8 @@ test('real saves pass validation and malformed ones are rejected', () => {
 test('peak score includes food eaten on the tick of death (#24)', () => {
   const game = new Game({ botCount: 5 });
   game.worms = []; game.food = []; game.powerups = [];
-  const player = new Worm({ name: 'Player', skin: SKINS[0], mass: 15, x: 0, y: 0, angle: 0, worldR: game.R, isPlayer: true });
-  const blocker = new Worm({ name: 'Body', skin: SKINS[0], mass: 200, x: 120, y: 0, angle: 0, worldR: game.R });
+  const player = new Worm({ name: 'Player', skin: SKINS[0], mass: 15, x: 0, y: 0, angle: 0, worldR: game.R, pace: game.pace, isPlayer: true });
+  const blocker = new Worm({ name: 'Body', skin: SKINS[0], mass: 200, x: 120, y: 0, angle: 0, worldR: game.R, pace: game.pace });
   blocker.sx = blocker.sx.map((p, i) => 120 - i * blocker.r * 0.42);
   blocker.sy = blocker.sy.map(() => 0);
   game.worms = [player, blocker];
@@ -160,7 +160,7 @@ test('power-ups slide toward a passing head, from much farther with the magnet (
     const game = new Game({ botCount: 5 }, null, { seed });
     game.worms = []; game.food = []; game.powerups = [];
     game.powerupTarget = 0;
-    const w = new Worm({ name: 'Player', skin: SKINS[0], mass: 15, x: 0, y: 0, angle: 0, worldR: game.R, isPlayer: true, shield: 1e9 });
+    const w = new Worm({ name: 'Player', skin: SKINS[0], mass: 15, x: 0, y: 0, angle: 0, worldR: game.R, pace: game.pace, isPlayer: true, shield: 1e9 });
     w.pw.magnet = magnet ? 10 : 0;
     game.worms = [w];
     game.player = w;
@@ -287,7 +287,7 @@ test('skins: originals keep their place, new skins are complete, hidden ones are
   const game = new Game({ botCount: 5 });
   for (let i = 0; i < 2000; i++) assert.ok(!game.spawnBot(false).skin.hidden, 'bots never get a hidden skin');
 
-  const synth = new Worm({ name: 'S', skin: SKINS.find((s) => s.name === 'Synthwave'), mass: 300, x: 0, y: 0, angle: 0, worldR: game.R });
+  const synth = new Worm({ name: 'S', skin: SKINS.find((s) => s.name === 'Synthwave'), mass: 300, x: 0, y: 0, angle: 0, worldR: game.R, pace: game.pace });
   game.worms = [synth]; game.food = [];
   game.kill(synth, null);
   assert.ok(game.food.length > 0 && game.food.every((f) => ['#ff2e88', '#2de2e6'].includes(f.c)), 'death food is bright, not the dark body colour');
@@ -396,7 +396,7 @@ test('x2 and x5 multiply natural food only, not food dropped by worms (#16)', ()
   const eat = (natural) => {
     const game = new Game({ botCount: 5 });
     game.worms = []; game.powerups = [];
-    const w = new Worm({ name: 'Eater', skin: SKINS[0], mass: 100, x: 0, y: 0, angle: 0, worldR: game.R, shield: 1e9 });
+    const w = new Worm({ name: 'Eater', skin: SKINS[0], mass: 100, x: 0, y: 0, angle: 0, worldR: game.R, pace: game.pace, shield: 1e9 });
     w.pw.x5 = 10;
     game.worms = [w];
     game.food = [];
@@ -417,7 +417,7 @@ test('x2 and x5 multiply natural food only, not food dropped by worms (#16)', ()
 function eater(mass, pw = {}) {
   const game = emptyWorld(1, 5);
   game.specialTarget = 0;
-  const w = new Worm({ name: 'Eater', skin: SKINS[0], mass, x: 0, y: 0, angle: 0, worldR: game.R, shield: 1e9 });
+  const w = new Worm({ name: 'Eater', skin: SKINS[0], mass, x: 0, y: 0, angle: 0, worldR: game.R, pace: game.pace, shield: 1e9 });
   Object.assign(w.pw, pw);
   game.worms = [w];
   return { game, w };
@@ -569,7 +569,7 @@ test('food pickup distance is unchanged by its drawn size (#163)', () => {
   const at = (d) => {
     const game = new Game({ botCount: 5 });
     game.powerups = [];
-    const w = new Worm({ name: 'Eater', skin: SKINS[0], mass: 100, x: 0, y: 0, angle: 0, worldR: game.R, shield: 1e9 });
+    const w = new Worm({ name: 'Eater', skin: SKINS[0], mass: 100, x: 0, y: 0, angle: 0, worldR: game.R, pace: game.pace, shield: 1e9 });
     game.worms = [w];
     // Straight above the head, so the worm's heading doesn't matter.
     game.food = [{ x: w.sx[0], y: w.sy[0] - d, v: 4, r: 10, c: '#fff', life: Infinity, ph: 0, dead: false, natural: true }];
@@ -591,8 +591,8 @@ test('food pickup distance is unchanged by its drawn size (#163)', () => {
 test('eating food emits eat for the player only (#9)', () => {
   const game = new Game({ botCount: 5 });
   game.powerups = []; game.specials = [];
-  const p = new Worm({ name: 'Me', skin: SKINS[0], mass: 100, x: 0, y: 0, angle: 0, worldR: game.R, shield: 1e9, isPlayer: true });
-  const b = new Worm({ name: 'Bot', skin: SKINS[0], mass: 100, x: 1000, y: 0, angle: 0, worldR: game.R, shield: 1e9 });
+  const p = new Worm({ name: 'Me', skin: SKINS[0], mass: 100, x: 0, y: 0, angle: 0, worldR: game.R, pace: game.pace, shield: 1e9, isPlayer: true });
+  const b = new Worm({ name: 'Bot', skin: SKINS[0], mass: 100, x: 1000, y: 0, angle: 0, worldR: game.R, pace: game.pace, shield: 1e9 });
   game.worms = [p, b];
   const food = (x, y, r) => ({ x, y, v: 4, r, c: '#fff', life: Infinity, ph: 0, dead: false, natural: true });
   game.food = [food(p.sx[0], p.sy[0], 5), food(p.sx[0] + 2, p.sy[0], 9), food(b.sx[0], b.sy[0], 7)];
@@ -664,9 +664,9 @@ test('bots hunt only worms lighter than their difficulty allows (#16)', () => {
   // as prey only when the worm is lighter than preyRatio times the bot's mass.
   const hunts = (difficulty, preyMass) => {
     const game = new Game({ botCount: 5, difficulty });
-    const bot = new Worm({ name: 'Hunter', skin: SKINS[0], mass: 200, x: 0, y: 0, angle: 0, worldR: game.R,
+    const bot = new Worm({ name: 'Hunter', skin: SKINS[0], mass: 200, x: 0, y: 0, angle: 0, worldR: game.R, pace: game.pace,
       ai: { skill: 1, aggro: 1, interval: 0.1, wx: 0, wy: 0, prey: null, huntUntil: 0 } });
-    const other = new Worm({ name: 'Other', skin: SKINS[1], mass: preyMass, x: 250, y: 200, angle: 0, worldR: game.R });
+    const other = new Worm({ name: 'Other', skin: SKINS[1], mass: preyMass, x: 250, y: 200, angle: 0, worldR: game.R, pace: game.pace });
     game.worms = [bot, other]; game.food = []; game.powerups = [];
     game.rebuildFoodGrid();
     game.rebuildSegGrid();
@@ -812,7 +812,7 @@ test('a world replays exactly from its seed, and the seed is not saved (#100)', 
 
 test('a worm built outside a world never shares an id with the world\'s own worms (#100)', () => {
   const game = new Game({ botCount: 5 }, null, { seed: 3 });
-  game.worms.push(new Worm({ name: 'Extra', skin: SKINS[0], mass: 15, x: 0, y: 0, angle: 0, worldR: game.R, isPlayer: true }));
+  game.worms.push(new Worm({ name: 'Extra', skin: SKINS[0], mass: 15, x: 0, y: 0, angle: 0, worldR: game.R, pace: game.pace, isPlayer: true }));
   for (let i = 0; i < 5; i++) game.spawnBot(false);
   const ids = game.worms.map((w) => w.id);
   assert.equal(new Set(ids).size, ids.length);
@@ -932,7 +932,7 @@ test('special food spawns at the same pace at any update rate (#143, #48)', () =
 function eatingScene(kind, opts = {}) {
   const game = emptyWorld(5);
   game.specialTarget = 0;
-  const w = new Worm({ name: 'Eater', skin: SKINS[0], mass: 100, x: 0, y: 0, angle: 0, worldR: game.R, isPlayer: true, shield: 1e9 });
+  const w = new Worm({ name: 'Eater', skin: SKINS[0], mass: 100, x: 0, y: 0, angle: 0, worldR: game.R, pace: game.pace, isPlayer: true, shield: 1e9 });
   Object.assign(w.pw, opts.pw || {});
   game.worms = [w];
   game.player = w;
@@ -1251,5 +1251,90 @@ test('a Survival world at its bot cap saves and restores (#12)', () => {
     assert.equal(back.botTarget(), cap);
     for (let i = 0; i < 120; i++) back.update(1 / 60);
     assert.ok(held(back) <= cap, 'never above the cap');
+  }
+});
+
+// --- Speed by level (#265) ------------------------------------------------------
+const SPEEDS = { easy: 230, normal: 264.5, hard: 287.5 };
+// How far a lone worm gets in a second, straight ahead.
+function travel(level, mass, { boost = false, game = null } = {}) {
+  const s = game ? null : scene(level, [{ mass, x: 0, y: 0, angle: 0 }]), g = game || s.game, w = g.worms[0];
+  const x = w.sx[0], y = w.sy[0];
+  w.wantBoost = boost;
+  for (let i = 0; i < 60; i++) w.update(1 / 60, g);
+  return Math.hypot(w.sx[0] - x, w.sy[0] - y);
+}
+// The radius of the circle a worm's head follows when it turns as tightly as it can.
+function turningCircle(level, mass) {
+  const { game, worms: [w] } = scene(level, [{ mass, x: 0, y: 0, angle: 0 }]);
+  let lo = 0, hi = 0, turned = 0;
+  while (turned < 2 * Math.PI) {
+    const a = w.angle;
+    w.targetAngle = a + 1;
+    w.update(1 / 60, game);
+    turned += (w.angle - a + 2 * Math.PI) % (2 * Math.PI);
+    lo = Math.min(lo, w.sy[0]); hi = Math.max(hi, w.sy[0]);
+  }
+  return (hi - lo) / 2;
+}
+
+test('worms are faster on normal and hard, equally fast at every size, and boost at 2.1 times that (#265)', () => {
+  assert.deepEqual(DIFFICULTIES.slice().sort(), Object.keys(SPEEDS).sort(), 'every level has a speed');
+  for (const [level, speed] of Object.entries(SPEEDS)) {
+    for (const mass of [15, 100000]) assert.ok(Math.abs(travel(level, mass) - speed) < 0.01, `${level}, mass ${mass}: ${travel(level, mass)}`);
+    assert.ok(Math.abs(travel(level, 1000, { boost: true }) - speed * 2.1) < 0.01, `${level}, boosting`);
+  }
+});
+
+test('the player and the bots a world makes itself move at its level\'s speed (#265)', () => {
+  for (const [level, speed] of Object.entries(SPEEDS)) {
+    const g = new Game({ botCount: 6, difficulty: level }, null, { seed: 4 });
+    g.spawnPlayer('You', 0);
+    assert.equal(g.worms.length, 7);
+    for (const w of g.worms) { w.wantBoost = false; w.update(1 / 60, g); assert.ok(Math.abs(w.speed - speed) < 0.01, `${level}: ${w.name} at ${w.speed}`); }
+  }
+});
+
+test('a worm turns equally tightly on every level, and wider when it is thicker (#265)', () => {
+  for (const level of DIFFICULTIES) {
+    const small = turningCircle(level, 15), big = turningCircle(level, 10000);
+    // Radius is speed / turn rate. In 1.41.0: 230 / (5.4 / (1 + (r - 14) / 45)).
+    for (const [mass, got] of [[15, small], [10000, big]]) {
+      const was = (230 / 5.4) * (1 + (radiusFor(mass) - 14) / 45);
+      assert.ok(Math.abs(got / was - 1) < 0.01, `${level}, mass ${mass}: ${got.toFixed(1)}, in 1.41.0 ${was.toFixed(1)}`);
+    }
+    assert.ok(big > small * 1.5, `${level}: ${small.toFixed(0)} and ${big.toFixed(0)}`);
+  }
+});
+
+test('a saved world goes on at its level\'s speed, with its worms where they were (#265)', () => {
+  const snap = fixture();
+  for (const [name, level] of [['easy', 'easy'], ['normal', 'normal'], ['hard', 'hard'], ['expert', 'hard']]) {
+    const g = new Game(null, { ...clone(snap.world), settings: { ...snap.world.settings, difficulty: name } });
+    assert.deepEqual(g.worms.map((w) => [w.sx[0], w.sy[0], w.mass]), snap.world.worms.map((w) => [w.sx[0], w.sy[0], w.mass]), name);
+    for (const w of g.worms) { w.wantBoost = false; w.pw.speed = 0; w.update(1 / 60, g); assert.ok(Math.abs(w.speed - SPEEDS[level]) < 0.01, `${name}: ${w.speed}`); }
+  }
+});
+
+test('a world keeps its speed when a tool switches its level for a moment (#265)', () => {
+  const { game } = scene('easy', [{ mass: 100, x: 0, y: 0, angle: 0 }]);
+  game.settings.difficulty = 'hard';
+  assert.ok(Math.abs(travel(null, 100, { game }) - SPEEDS.easy) < 0.01);
+  assert.ok(Math.abs(game.spawnPlayer('You', 0).speed - SPEEDS.easy) < 0.01, 'a worm that joins meanwhile, too');
+});
+
+test('a worm at top speed still eats the food it pulls in from ahead and from the side (#265)', () => {
+  for (const mass of [15, 3000]) for (const magnet of [0, 20]) for (const side of [0, 0.5, 0.95, -0.95]) {
+    const { game, worms: [w] } = scene('hard', [{ mass, x: 0, y: 0, angle: 0 }]);
+    const reach = w.r * 2.2 + 24 + (magnet ? CFG.MAGNET_REACH : 0);
+    Object.assign(w.pw, { speed: 20, magnet });
+    Object.assign(w, { wantBoost: true, shield: 5 });
+    game.foodTarget = 0;
+    const f = { x: 1.5 * reach, y: side * reach, v: 0.1, r: 6, c: '#fff', life: Infinity, ph: 0, dead: false, natural: true };
+    game.food.push(f);
+    game.rebuildFoodGrid();
+    for (let i = 0; i < 90 && !f.dead; i++) game.update(1 / 60);
+    assert.ok(w.speed > 750, `at top speed (${w.speed.toFixed(0)})`);
+    assert.ok(f.dead, `mass ${mass}, magnet ${magnet}, ${side} of its reach to the side: eaten`);
   }
 });

@@ -26,8 +26,9 @@ test('a habits record starts empty, rejects anything invalid, and fades one enco
 });
 
 // The player heads +x from the origin; a bot alongside, ahead on the player's +1 side (+y),
-// is cutting it off and doesn't re-plan during the test.
-function cutOff(record = freshHabits(), bot = { x: 150, y: 120, angle: 0 }) {
+// is cutting it off and doesn't re-plan during the test. It is farther off than on easy by the pace, so it comes as close in the same time (#265).
+const K = DIFFICULTY.hard.pace;
+function cutOff(record = freshHabits(), bot = { x: 150 * K, y: 120 * K, angle: 0 }) {
   const s = scene('hard', [{ name: 'You', mass: 15, x: 0, y: 0, angle: 0 }, { name: 'Cutter', mass: 100, ai: { huntUntil: 1e9 }, ...bot }]);
   const [p, b] = s.worms;
   p.isPlayer = true;
@@ -237,7 +238,7 @@ test('a hard bot leads farther ahead of a player who usually boosts out (#135)',
   const boosting = (rec) => withTactics('hard', ONLY('learn'), () => {
     const s = hunt('hard', { mass: 400, x: 0, y: 0, angle: Math.PI / 2 }, { mass: 100, x: 300, y: 0, angle: Math.PI / 2 });
     const p = s.worms[1];
-    p.isPlayer = true; s.game.player = p; s.game.habits = rec; p.boosting = true; p.speed = CFG.BASE_SPEED * CFG.BOOST_MULT;
+    p.isPlayer = true; s.game.player = p; s.game.habits = rec; p.boosting = true; p.speed = CFG.BASE_SPEED * s.game.pace * CFG.BOOST_MULT;
     botThink(s.worms[0], s.game);
     return s.worms[0].ai.aim;
   });

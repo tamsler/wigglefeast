@@ -62,7 +62,7 @@ const { coilScene, withArm, sectors } = require('../tools/coil.js');
 function laidCoil(level, { R = 150, at = -Math.PI / 2, span = 2 * Math.PI, outer = 0, px = 0, py = 0, extra = [] } = {}) {
   const worms = [
     { name: 'Prey', mass: 120, x: px, y: py, angle: 0, ai: {} },
-    { name: 'Coiler', mass: 3000, x: R * Math.cos(at), y: R * Math.sin(at), angle: at + Math.PI / 2, turnRate: CFG.BASE_SPEED / R },
+    { name: 'Coiler', mass: 3000, x: R * Math.cos(at), y: R * Math.sin(at), angle: at + Math.PI / 2, turnRate: (CFG.BASE_SPEED * DIFFICULTY[level].pace) / R },
     ...(outer ? [{ name: 'Outer', mass: 3000, x: outer, y: 0, angle: Math.PI / 2 }] : []),
     ...extra,
   ];
