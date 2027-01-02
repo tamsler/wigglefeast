@@ -15,6 +15,25 @@ A network bot SHALL plan 10 times a second. Except while it attacks (see *Going 
 - **WHEN** the player cuts off a network bot
 - **THEN** its name doesn't turn red-orange, and it isn't more likely to go for the player than for any other worm
 
+### Requirement: Safety comes before the network
+A network bot SHALL reject headings that lead into other worms' bodies or the edge, whatever the network answers. Apart from its attacks, it SHALL use only its difficulty's defensive tactics, in the same shares as other bots: anticipating heads, reading other worms, evading cutters and escaping coils. Like other bots that know how to go head-on, it SHALL NOT evade a clearly smaller worm. When it evades or escapes, that SHALL replace the network's heading and any attack.
+
+#### Scenario: A body in the way
+- **WHEN** the network answers with a heading that another worm's body blocks, and another heading is clear
+- **THEN** the bot takes a clear heading
+
+#### Scenario: Cut off on hard
+- **WHEN** a worm that isn't clearly smaller lines up to cut off a network bot on hard
+- **THEN** the bot evades it, whatever the network answers
+
+#### Scenario: Turning back at the edge
+- **WHEN** a network bot runs along the edge and the network asks it to turn back
+- **THEN** it doesn't turn through the edge
+
+#### Scenario: Boosting near the edge
+- **WHEN** the network wants to boost and the boost would carry the bot into the edge
+- **THEN** the bot doesn't boost
+
 ### Requirement: Careful some of the time
 A network bot SHALL avoid headings from which it couldn't turn round a moment later, but only during part of the time: about 40% of the seconds on normal and 60% on hard, and always while it attacks. So it can be trapped, but not by every narrow gap.
 
@@ -40,7 +59,7 @@ Every network bot on hard SHALL attack. On normal, those that know a tactic whic
 - **THEN** it only follows the network
 
 ### Requirement: Going for a worm
-A network bot that attacks SHALL pick a worm nearby, preferring close ones ahead of it, and keep trying to cut it off for a few seconds, then leave it for about two seconds before it picks again. It SHALL NOT pick shielded worms, worms far too small to be worth it or worms many times its own mass. It SHALL pick the player by the same rule as any other worm. It SHALL stop when the worm dies or gets far away.
+A network bot that attacks SHALL pick a worm nearby, preferring close ones ahead of it, and keep trying to cut it off for a few seconds, then wait about two seconds before it goes for a worm again. It SHALL NOT pick shielded worms, worms far too small to be worth it or worms many times its own mass. It SHALL pick the player by the same rule as any other worm. It SHALL stop when the worm dies or gets far away.
 
 #### Scenario: Stays on it
 - **WHEN** a worm of similar mass passes near a network bot, and the network alone would turn away
@@ -48,11 +67,15 @@ A network bot that attacks SHALL pick a worm nearby, preferring close ones ahead
 
 #### Scenario: Lets go
 - **WHEN** it has gone for a worm for the longest time allowed
-- **THEN** it stops and doesn't pick a worm for about two seconds
+- **THEN** it stops and doesn't go for a worm for about two seconds
 
 #### Scenario: Attacked meanwhile
 - **WHEN** a network bot goes for a worm and another worm lines up to cut it off on hard
 - **THEN** it evades instead
+
+#### Scenario: A circle in between
+- **WHEN** it has just stopped going for a worm and a small worm is close enough to circle
+- **THEN** it may start to circle it at once, and after a circle it may go for a worm at once
 
 ### Requirement: Circling a small worm
 A network bot that attacks and whose body is long enough SHALL circle a nearby worm of at most half its mass and tighten the circle, for a few seconds at most. It SHALL NOT start while another worm near its own mass or bigger is close.

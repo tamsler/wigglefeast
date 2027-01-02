@@ -51,6 +51,10 @@ These bot columns are six worlds that weren't used to choose the rules. The owne
 
 **`tools/balance.js --network on`, all levels, four runs of six minutes with the same seeds as 1.43.0:** Easy is identical. The stand-in players died 214 times on Normal (219 in 1.43.0) and 209 times on Hard (196), within chance. Time per step is the same.
 
+**Found in review, left as it is:** a bot on Hard can pick a worm beyond the distance at which it drops one, and then rests for nothing (about 30% of the chases started). The owner approved the feel with this behaviour and the fix makes the bots attack more often, so it is a change of its own (#270).
+
+**The two rests are separate.** A circle can follow a chase at once and the other way round, also on the same worm.
+
 ## Migration Plan
 
 Merge publishes it. To go back, release the previous behaviour as a higher version.

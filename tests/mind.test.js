@@ -291,6 +291,58 @@ test('with no worm near they follow the network, and they leave shielded, tiny a
   assert.equal(attack(other(20000, 500, 300)), 'chase');
   assert.equal(attack(other(20001, 500, 300)), null);
   assert.equal(attack(other(90000, 500, 400)), null);
+  assert.equal(attack(other(150, 500, 300)), null);
+});
+
+// One moment of a network bot of this mass on hard; before(w, others, game) sets it up.
+const moment = (mass, others, before = () => {}) => {
+  const { game, worms: [w, ...rest] } = scene('hard', [bot(mass), ...others], 60);
+  say(0, 0);
+  before(w, rest, game);
+  E.botThink(w, game);
+  return { w, rest, game };
+};
+
+test('they let go of a worm that dies, gets a shield or gets far away, and then rest', () => {
+  const go = (change) => moment(300, [other(300, 300, 200)], (w, [o], g) => { w.ai.attack = { o, circle: false, until: g.time + 9 }; change(o); });
+  assert.ok(go(() => {}).w.ai.attack, 'it stays on a worm that is still there');
+  const gone = {
+    dead: (o) => { o.dead = true; },
+    shielded: (o) => { o.shield = 5; },
+    far: (o) => { for (let i = 0; i < o.sx.length; i++) o.sx[i] += 3000; o.updateBounds(); },
+  };
+  for (const [why, change] of Object.entries(gone)) {
+    const { w, game } = go(change);
+    assert.equal(w.ai.attack, null, why);
+    assert.ok(w.ai.chaseAt > game.time + 1, `${why}: rests`);
+  }
+});
+
+test('they go for a worm ahead rather than a slightly closer one behind', () => {
+  const { w, rest } = moment(300, [other(300, -250, 150), other(300, 280, -180)]);
+  assert.equal(w.ai.attack.o, rest[1]);
+});
+
+test('going for a worm they boost from a distance or to cross its way, but not close beside it', () => {
+  const boosts = (x, y) => { const { w } = moment(300, [other(300, x, y)]); assert.equal(w.ai.mode, 'chase'); return w.wantBoost; };
+  assert.equal(boosts(500, 300), true, 'far away');
+  assert.equal(boosts(60, 130), true, 'across its way');
+  assert.equal(boosts(180, 130), false, 'close beside it');
+});
+
+test('after a circle they rest before the next, and one too short for a circle doesn\'t start one', () => {
+  const small = () => other(300, 200, 120);
+  const circles = ({ w }) => !!(w.ai.attack && w.ai.attack.circle);
+  assert.ok(circles(moment(5000, [small()])));
+  const over = moment(5000, [small()], (w, [o], g) => { g.time = 10; w.ai.attack = { o, circle: true, until: 9 }; });
+  assert.ok(!circles(over), 'not again at once');
+  over.game.time = 10 + CFG.MIMIC_CIRCLE_REST / PACE - 0.1;
+  E.botThink(over.w, over.game);
+  assert.ok(!circles(over), 'nor just before the rest is over');
+  over.game.time += 0.2;
+  E.botThink(over.w, over.game);
+  assert.ok(circles(over), 'but after it');
+  assert.ok(!circles(moment(300, [other(100, 150, 120)])), 'too short');
 });
 
 test('they pick the player like any other worm', () => {
@@ -332,19 +384,21 @@ test('a long one circles a small worm, but not with a rival close by', () => {
   assert.notEqual(run(true), 'coil');
 });
 
-test('on hard they boost unless something is close on the way', () => {
-  const boosts = (seconds) => {
-    const far = 230 * PACE * CFG.BOOST_MULT * seconds, { game, worms: [w, o] } = scene('hard', [bot(100), other(30000, 3000, 3000)], 60);
+test('they boost unless something is close on the way', () => {
+  const boosts = (seconds, level = 'hard') => {
+    const far = 230 * E.DIFFICULTY[level].pace * CFG.BOOST_MULT * seconds, { game, worms: [w, o] } = scene(level, [bot(100), other(30000, 3000, 3000)], 60);
     still(o); // a long still body across the way, its head far off
     for (let i = 1; i < o.sx.length; i++) { o.sx[i] = far + o.r + w.r; o.sy[i] = -2200 + i * o.r * 0.42; }
     o.updateBounds(); game.rebuildSegGrid();
     say(0, 1);
     w.boosting = true;
-    withCare('hard', 0, () => E.botThink(w, game));
+    withCare(level, 0, () => E.botThink(w, game));
     return w.wantBoost && Math.abs(w.targetAngle) < 0.3;
   };
   assert.equal(boosts(1.5), true);
   assert.equal(boosts(0.5), false);
+  assert.equal(boosts(1.5, 'normal'), true);
+  assert.equal(boosts(0.68, 'normal'), false); // beyond what the headings themselves are checked for
 });
 
 test('saving in the middle of an attack is fine', () => {
