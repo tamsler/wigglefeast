@@ -11,23 +11,23 @@
 ## 2. Tests
 
 - [x] 2.1 `tests/mind.test.js`: one test per scenario in the specs; each must fail without its rule
-- [ ] 2.2 Easy worlds play out identically to the release before; worlds on Normal and Hard replay exactly, also in Chrome
-- [ ] 2.3 Saving and loading in the middle of an attack works
+- [x] 2.2 Easy worlds play out identically to the release before; worlds on Normal and Hard replay exactly, also in Chrome
+- [x] 2.3 Saving and loading in the middle of an attack works
 
 ## 3. Measure
 
 - [x] 3.1 Repeat the table in design.md with the real engine, on worlds not used so far; stop and report if network bots live more than 15% or ordinary bots more than 10% shorter than today
 - [x] 3.2 150 bots on Hard: time per step and survival, with more worlds than in the trial
-- [ ] 3.3 `tools/balance.js` on all levels
+- [x] 3.3 `tools/balance.js` on all levels
 
 ## 4. Playtest
 
-- [ ] 4.1 Local build with a switch for each of the three changes, never recording; the owner plays Normal and Hard
-- [ ] 4.2 Set the final numbers from that, drop what doesn't feel right, update this plan, remove the switches
+- [x] 4.1 Local build with a switch for each of the three changes, never recording; the owner plays Normal and Hard
+- [x] 4.2 Set the final numbers from that, drop what doesn't feel right, update this plan, remove the switches
 
 ## 5. Release
 
-- [ ] 5.1 Update `README.md`, `tools/neural/README.md` and `tools/neural/learn/README.md`
+- [x] 5.1 Update `README.md`, `tools/neural/README.md` and `tools/neural/learn/README.md`
 - [ ] 5.2 Raise `VERSION` in `sw.js`, run `node --test "tests/**/*.test.js"`, open the pull request, have it reviewed
-- [ ] 5.3 The owner checks the final version on a real phone
+- [ ] 5.3 The owner gave the OK to release after playing the local copy (2027-01-01), which has the same rules and numbers; check the published version on a real phone
 - [ ] 5.4 Merge, then check the published game on all levels

@@ -49,10 +49,12 @@ These bot columns are six worlds that weren't used to choose the rules. The owne
 
 **Built engine, eight more unused worlds on Hard:** network bots live 153 s (142 before), ordinary bots 19.3 s (20.5), boosting 63 / 69 / 65%, cuts per minute 6.5 / 3.5 / 1.7, circling 0.46 / 0.38 / 0.26.
 
+**`tools/balance.js --network on`, all levels, four runs of six minutes with the same seeds as 1.43.0:** Easy is identical. The stand-in players died 214 times on Normal (219 in 1.43.0) and 209 times on Hard (196), within chance. Time per step is the same.
+
 ## Migration Plan
 
 Merge publishes it. To go back, release the previous behaviour as a higher version.
 
 ## Open Questions
 
-None that block building. The playtest decides which of the three stay.
+None. The owner played a local copy with a switch for each change (2027-01-01): the attacks feel right, all three stay, with the numbers as built.

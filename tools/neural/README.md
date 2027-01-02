@@ -185,8 +185,9 @@ None of them would ship with the game, which has no dependencies.
 On Normal and Hard, one in five bots is a **network bot**. You recognize them by the nerve in their skin, which fans out into the head and has signals of light running down it, and a yellow dot on the minimap. Easy has none.
 
 - **The network decides where to go and when to boost,** ten times a second. It sees what a player with this worm would see on a 1440×900 screen.
+- **Rules carry out the attacks.** The network sees one moment at a time, so it can't stay on a worm or circle one. Rules do that: go for a nearby worm for a few seconds, rest, and circle worms of at most half its mass. On Hard every network bot attacks, on Normal about 60%. In trials, rules steered them about 55% of the time on Hard and 40% on Normal.
 - **Safety comes first.** The checks that keep bots from running into bodies and the edge stay in charge, because a network that copies you also meets situations you never recorded. Evading cutters and escaping coils work as for other bots on that level.
-- **Careful part of the time.** In 40% of the seconds on Normal and 60% on Hard, a network bot goes only where it could still turn round. Always careful, they were nearly impossible to trap; never careful, they followed food into any dead end.
+- **Careful part of the time.** In 40% of the seconds on Normal and 60% on Hard, and always during an attack, a network bot goes only where it could still turn round. Always careful, they were nearly impossible to trap; never careful, they followed food into any dead end.
 - **It replays exactly.** The game uses its own maths for the network too, and a recording names the engine and the network it was made with.
 
 The numbers are `MIMIC_...` in `CFG`, at the top of `engine.js`. `node tools/balance.js --network on` shows how the levels play with them.

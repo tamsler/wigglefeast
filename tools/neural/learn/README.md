@@ -219,16 +219,18 @@ Predicting a player well isn't the same as playing well. A copy makes small mist
 flowchart LR
   A[See:<br/>292 numbers] --> B[Ask the three<br/>networks]
   B --> C[Goal: a heading<br/>and a boost]
-  C --> D[In a trap?<br/>Escape instead]
+  C --> F[A worm to attack?<br/>Go for it instead]
+  F --> D[In a trap?<br/>Escape instead]
   D --> E[Steer: the safest<br/>way near the goal]
   E ~~~ space[ ]
   style space fill:none,stroke:none
 ```
 
-- **Escape instead:** if another worm circles the bot or is about to cut it off, bots that know how to escape do that and forget the goal.
+- **Attack instead:** if a suitable worm is near, rules take over for a few seconds to cut it off or circle it. The network can't do this well, because it sees one moment at a time and has no plan.
+- **Escape instead:** if another worm circles the bot or is about to cut it off, bots that know how to escape do that and forget the goal or the attack.
 - **Steer:** the bot scores many possible headings. Danger counts most, then how close a heading is to the goal. It takes the best one, and boosts only if the way is clear.
 
-Part of the time, the bot also checks that it could still turn round before it goes somewhere. Always checking made these bots nearly impossible to trap, and never checking sent them into every dead end. Mixing learned behavior with fixed rules like this is common in practice.
+Part of the time, and always during an attack, the bot also checks that it could still turn round before it goes somewhere. Always checking made these bots nearly impossible to trap, and never checking sent them into every dead end. Mixing learned behavior with fixed rules like this is common in practice.
 
 The code is `mimicThink` in [engine.js](../../../engine.js), followed by `steer`, which all bots share.
 
@@ -304,7 +306,7 @@ To train on your own games, record them in this game and follow the [guide](../R
 
 - **It has no memory.** It sees one moment, so it can't tell how fast another worm is going.
 - **It misses what nobody gave it.** A player can see that another worm is boosting. None of the 292 numbers says so, so the network doesn't know.
-- **It has no plan.** It doesn't pick a target or prepare an attack over several seconds.
+- **It has no plan.** It doesn't pick a target or prepare an attack over several seconds. In the game, rules do that for it.
 - **It only knows what it was shown.** It copies the player's bad habits along with the good ones.
 - **It can't explain itself.** You can see which answer it gives, but not why in words.
 
