@@ -182,8 +182,9 @@ test('squeezed between the edge and a body, they run along the edge', () => {
 });
 
 // A dead end: one long, still body around a passage, with the bot lured to its far end.
-function deadEnd(mass, narrow, seed) {
-  const g = new Game({ botCount: 30, difficulty: 'hard', mode: 'classic' }, null, { seed }), [bot, wall] = g.worms;
+// With prey, a worm lies still there, and the bot goes for it.
+function deadEnd(mass, narrow, seed, prey = false) {
+  const g = new Game({ botCount: 30, difficulty: 'hard', mode: 'classic' }, null, { seed }), [bot, wall, lure] = g.worms;
   g.spawnBot = () => {};
   const r = E.radiusFor(mass), turn = 230 / (5.4 / (1 + (r - 14) / 45)), gap = narrow * (2 * turn + 2 * r), h = gap / 2 + 30, depth = Math.max(900, 8 * r + 4 * turn), x0 = -1200;
   Object.assign(bot, { mass, r, shield: 0, angle: ((seed % 5) - 2) * 0.04 });
@@ -196,7 +197,12 @@ function deadEnd(mass, narrow, seed) {
   for (let y = -h; y < h; y += 12) add(x0 + depth, y);
   for (let x = x0 + depth; x > x0; x -= 12) add(x, h);
   wall.updateBounds();
-  Object.assign(g, { worms: [bot, wall], food: [], powerups: [], specials: [], powerupTarget: 0, specialTarget: 0, foodTarget: 0 });
+  if (prey) {
+    Object.assign(lure, { mass: 60, r: 14, ai: null, shield: 0, angle: 0, update() {}, sx: [], sy: [] });
+    for (let i = 0; i < 6; i++) { lure.sx.push(x0 + depth - 90 - i * 6); lure.sy.push(0); }
+    lure.updateBounds();
+  }
+  Object.assign(g, { worms: prey ? [bot, wall, lure] : [bot, wall], food: [], powerups: [], specials: [], powerupTarget: 0, specialTarget: 0, foodTarget: 0 });
   g.rebuildSegGrid(); g.rebuildFoodGrid();
   say((_, w) => ({ turn: E.angleDiff(w.angle, Math.atan2(-w.sy[0], x0 + depth - w.sx[0])), boost: 0 }));
   for (let i = 0; i < 60 * 14 && !bot.dead; i++) { g.update(1 / 60); bot.mass = mass; }
@@ -229,6 +235,181 @@ test('they are careful in about 40% of the seconds on normal and 60% on hard', (
     Object.defineProperty(CFG, 'MIMIC_ROOM', { configurable: true, writable: true, enumerable: true, value: plan });
     assert.ok(Math.abs(careful / n - share) < 0.05, `${level}: ${careful / n}`);
   }
+});
+
+// Attacks (#264): rules keep a network bot on a worm, or circling a small one, for a few seconds at a time.
+const PACE = E.DIFFICULTY.hard.pace;
+const bot = (mass, more = {}) => ({ mass, x: 0, y: 0, angle: 0, ai: { mimic: true }, ...more });
+const other = (mass, x, y, angle = 0) => ({ mass, x, y, angle, ai: {} });
+const still = (w) => { w.update = () => {}; return w; };
+// Another worm that swims straight on beside the bot for as long as the test needs it.
+const beside = (mass, network, seconds, each) => {
+  const { game, worms: [w, o] } = scene('hard', [bot(300), other(mass, 260, 170)], 60);
+  say(network, 0);
+  const think = E.botThink;
+  play(game, seconds, (i) => {
+    Object.assign(o, { targetAngle: 0, wantBoost: false, mass, shield: 0 }); o.ai.interval = 1e9; o.thinkT = 1e9;
+    each(w, o, i / 60, game);
+  });
+  return think;
+};
+
+test('they don\'t follow a worm into a dead end, in any second', () => {
+  const alive = () => withCare('hard', 0, () => {
+    let n = 0;
+    for (const mass of [300, 1000, 3000]) for (const narrow of [0.6, 0.8, 1]) for (let s = 0; s < 3; s++) if (deadEnd(mass, narrow, 900 + s, true)) n++;
+    return n;
+  });
+  const was = [CFG.MIMIC_CHASE, CFG.MIMIC_CIRCLE_REST, CFG.MIMIC_CIRCLE];
+  Object.assign(CFG, { MIMIC_CHASE: 100, MIMIC_CIRCLE: 0, MIMIC_CIRCLE_REST: 100 }); // one long chase, no circling
+  try {
+    const n = alive();
+    assert.ok(n >= 20, `${n} of 27 alive`);
+  } finally { [CFG.MIMIC_CHASE, CFG.MIMIC_CIRCLE_REST, CFG.MIMIC_CIRCLE] = was; }
+});
+
+test('they stay on a worm the network would turn away from, then leave it alone for a while', () => {
+  let on = 0, first = null, end = null, again = null;
+  beside(300, -1.5, 7, (w, o, t) => {
+    if (w.dead || o.dead) return;
+    if (w.ai.attack) { if (first === null) first = t; if (w.ai.mode === 'chase') on += 1 / 60; if (end !== null && again === null) again = t; } else if (first !== null && end === null) end = t;
+  });
+  assert.ok(on > 1, `${on} s on it`);
+  assert.ok(end !== null && end - first <= CFG.MIMIC_CHASE / PACE + 0.2, `from ${first} to ${end}`);
+  assert.ok(again === null || again - end >= CFG.MIMIC_REST / PACE - 0.05, `again after ${again - end} s`);
+});
+
+test('with no worm near they follow the network, and they leave shielded, tiny and far bigger worms alone', () => {
+  const attack = (...others) => {
+    const { game, worms: [w, o] } = scene('hard', [bot(20000), ...others], 60);
+    if (o && o.mass === 20001) o.shield = 5;
+    say(0.8, 0);
+    E.botThink(w, game);
+    return w.ai.attack ? w.ai.mode : null;
+  };
+  assert.equal(attack(), null);
+  assert.equal(attack(other(20000, 500, 300)), 'chase');
+  assert.equal(attack(other(20001, 500, 300)), null);
+  assert.equal(attack(other(90000, 500, 400)), null);
+  assert.equal(attack(other(150, 500, 300)), null);
+});
+
+// One moment of a network bot of this mass on hard; before(w, others, game) sets it up.
+const moment = (mass, others, before = () => {}) => {
+  const { game, worms: [w, ...rest] } = scene('hard', [bot(mass), ...others], 60);
+  say(0, 0);
+  before(w, rest, game);
+  E.botThink(w, game);
+  return { w, rest, game };
+};
+
+test('they let go of a worm that dies, gets a shield or gets far away, and then rest', () => {
+  const go = (change) => moment(300, [other(300, 300, 200)], (w, [o], g) => { w.ai.attack = { o, circle: false, until: g.time + 9 }; change(o); });
+  assert.ok(go(() => {}).w.ai.attack, 'it stays on a worm that is still there');
+  const gone = {
+    dead: (o) => { o.dead = true; },
+    shielded: (o) => { o.shield = 5; },
+    far: (o) => { for (let i = 0; i < o.sx.length; i++) o.sx[i] += 3000; o.updateBounds(); },
+  };
+  for (const [why, change] of Object.entries(gone)) {
+    const { w, game } = go(change);
+    assert.equal(w.ai.attack, null, why);
+    assert.ok(w.ai.chaseAt > game.time + 1, `${why}: rests`);
+  }
+});
+
+test('they go for a worm ahead rather than a slightly closer one behind', () => {
+  const { w, rest } = moment(300, [other(300, -250, 150), other(300, 280, -180)]);
+  assert.equal(w.ai.attack.o, rest[1]);
+});
+
+test('going for a worm they boost from a distance or to cross its way, but not close beside it', () => {
+  const boosts = (x, y) => { const { w } = moment(300, [other(300, x, y)]); assert.equal(w.ai.mode, 'chase'); return w.wantBoost; };
+  assert.equal(boosts(500, 300), true, 'far away');
+  assert.equal(boosts(60, 130), true, 'across its way');
+  assert.equal(boosts(180, 130), false, 'close beside it');
+});
+
+test('after a circle they rest before the next, and one too short for a circle doesn\'t start one', () => {
+  const small = () => other(300, 200, 120);
+  const circles = ({ w }) => !!(w.ai.attack && w.ai.attack.circle);
+  assert.ok(circles(moment(5000, [small()])));
+  const over = moment(5000, [small()], (w, [o], g) => { g.time = 10; w.ai.attack = { o, circle: true, until: 9 }; });
+  assert.ok(!circles(over), 'not again at once');
+  over.game.time = 10 + CFG.MIMIC_CIRCLE_REST / PACE - 0.1;
+  E.botThink(over.w, over.game);
+  assert.ok(!circles(over), 'nor just before the rest is over');
+  over.game.time += 0.2;
+  E.botThink(over.w, over.game);
+  assert.ok(circles(over), 'but after it');
+  assert.ok(!circles(moment(300, [other(100, 150, 120)])), 'too short');
+});
+
+test('they pick the player like any other worm', () => {
+  const pick = (player) => {
+    const { game, worms: [w, a, b] } = scene('hard', [bot(300), other(300, 250, 150), other(300, 320, -200)], 60);
+    const p = player === 1 ? a : player === 2 ? b : null;
+    if (p) { p.isPlayer = true; p.ai = null; game.player = p; }
+    say(0, 0);
+    E.botThink(w, game);
+    return w.ai.attack.o === a ? 'near' : 'far';
+  };
+  assert.deepEqual([pick(0), pick(1), pick(2)], ['near', 'near', 'near']);
+});
+
+test('an attack gives way to dodging a cut-off', () => {
+  const { game, worms: [w] } = scene('hard', [bot(300), other(900, 170, -170, Math.PI / 2)], 60);
+  say(0, 0);
+  E.botThink(w, game);
+  assert.ok(w.ai.attack);
+  assert.equal(w.ai.mode, 'evade');
+});
+
+test('a long one circles a small worm, but not with a rival close by', () => {
+  const run = (rival) => {
+    const { game, worms: [w, o] } = scene('hard', [bot(5000), other(300, 200, 120), ...(rival ? [other(5000, 100, -420, Math.PI)] : [])], 60);
+    still(o);
+    say(0, 0);
+    if (rival) { E.botThink(w, game); return w.ai.mode; }
+    let swept = 0, was = null, start = null, close = Infinity;
+    play(game, 4, () => {
+      const dx = w.sx[0] - o.sx[0], dy = w.sy[0] - o.sy[0], a = Math.atan2(dy, dx);
+      if (w.ai.attack && w.ai.attack.circle) { if (start === null) start = Math.hypot(dx, dy); if (was !== null) swept += E.angleDiff(was, a); close = Math.min(close, Math.hypot(dx, dy)); }
+      was = a;
+    });
+    return { swept: Math.abs(swept), start, close };
+  };
+  const c = run(false);
+  assert.ok(c.swept > 1.5 * Math.PI && c.close < c.start, JSON.stringify(c));
+  assert.notEqual(run(true), 'coil');
+});
+
+test('they boost unless something is close on the way', () => {
+  const boosts = (seconds, level = 'hard') => {
+    const far = 230 * E.DIFFICULTY[level].pace * CFG.BOOST_MULT * seconds, { game, worms: [w, o] } = scene(level, [bot(100), other(30000, 3000, 3000)], 60);
+    still(o); // a long still body across the way, its head far off
+    for (let i = 1; i < o.sx.length; i++) { o.sx[i] = far + o.r + w.r; o.sy[i] = -2200 + i * o.r * 0.42; }
+    o.updateBounds(); game.rebuildSegGrid();
+    say(0, 1);
+    w.boosting = true;
+    withCare(level, 0, () => E.botThink(w, game));
+    return w.wantBoost && Math.abs(w.targetAngle) < 0.3;
+  };
+  assert.equal(boosts(1.5), true);
+  assert.equal(boosts(0.5), false);
+  assert.equal(boosts(1.5, 'normal'), true);
+  assert.equal(boosts(0.68, 'normal'), false); // beyond what the headings themselves are checked for
+});
+
+test('saving in the middle of an attack is fine', () => {
+  E.useMind({ id: 'made up', ask: () => ({ turn: 0, boost: 1 }) });
+  const g = world('hard', 30);
+  for (let i = 0; i < 60 * 60 && !mimics(g).some((w) => w.ai.attack); i++) g.update(1 / 60);
+  assert.ok(mimics(g).some((w) => w.ai.attack));
+  const snap = clone(g);
+  assert.ok(!JSON.stringify(snap).includes('"attack"'));
+  const a = play(new Game(null, clone(snap), { seed: 1 }), 5), b = play(new Game(null, clone(snap), { seed: 1 }), 5);
+  assert.equal(exact(a), exact(b));
 });
 
 test('they are saved with the world, and older saves and missing networks are fine', () => {
